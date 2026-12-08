@@ -51,7 +51,9 @@ import com.aras.client.extension.withLatinDigits
 import com.aras.client.handler.MmkvManager
 import com.aras.client.ui.compose.CardCornerRadius
 import com.aras.client.ui.compose.LocalGlassPalette
+import com.aras.client.ui.compose.LocalTvMode
 import com.aras.client.ui.compose.glassPanel
+import com.aras.client.ui.compose.tvFocusRing
 import com.aras.client.util.JalaliDate
 import com.aras.client.util.Utils
 import java.time.Instant
@@ -428,14 +430,15 @@ private fun SubBarAction(
     IconButton(
         onClick = onClick,
         modifier = Modifier
-            .size(38.dp)
+            .size(if (LocalTvMode.current) 48.dp else 38.dp)
             .clip(CircleShape)
+            .tvFocusRing(CircleShape, width = 2.5.dp, focusScale = 1.06f)
     ) {
         Icon(
             painter = painterResource(drawableRes),
             contentDescription = stringResource(contentDescRes),
             tint = tint,
-            modifier = Modifier.size(19.dp)
+            modifier = Modifier.size(if (LocalTvMode.current) 24.dp else 19.dp)
         )
     }
 }

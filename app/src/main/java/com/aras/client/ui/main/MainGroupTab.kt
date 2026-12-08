@@ -29,10 +29,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInWindow
@@ -42,6 +44,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,7 +52,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aras.client.dto.GroupMapItem
 import com.aras.client.dto.entities.ServersCache
 import com.aras.client.ui.compose.LocalGlassPalette
+import com.aras.client.ui.compose.LocalTvMode
+import com.aras.client.ui.compose.tvFocusRing
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private val RailShape = RoundedCornerShape(999.dp)
@@ -76,6 +82,10 @@ fun GroupTabBar(
     val palette = LocalGlassPalette.current
     val scrollState = rememberScrollState()
     val density = LocalDensity.current
+    val isTv = LocalTvMode.current
+    val scope = rememberCoroutineScope()
+    val tabHeight = if (isTv) 42.dp else TabHeight
+    val railHeight = if (isTv) 50.dp else 40.dp
     // Captured before the rail is forced to LTR below, so the pills themselves can
     // still lay out in the app's real direction.
     val appLayoutDirection = LocalLayoutDirection.current
@@ -124,7 +134,7 @@ fun GroupTabBar(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(40.dp)
+                    .height(railHeight)
                     .clip(RailShape)
                     .background(palette.railFill)
                     .onGloballyPositioned { railLeftPx = it.boundsInWindow().left }
@@ -153,7 +163,7 @@ fun GroupTabBar(
                             translationY = padPx
                         }
                         .width(with(density) { thumbWidth.toDp() })
-                        .height(TabHeight)
+                        .height(tabHeight)
                         .clip(RailShape)
                         .background(palette.railSelectedTop)
                 )
@@ -164,14 +174,39 @@ fun GroupTabBar(
                             .padding(TabBarPadding)
                             .horizontalScroll(scrollState)
                     ) {
-                        EqualOrNaturalTabsLayout(availablePx = availablePx) {
+                        EqualOrNaturalTabsLayout(availablePx = availablePx, itemHeight = tabHeight) {
                             groups.forEachIndexed { index, group ->
                                 GroupTabItem(
                                     group = group,
                                     selected = index == selectedTabIndex,
+                                    isTv = isTv,
+                                    height = tabHeight,
                                     railLeftPx = railLeftPx,
                                     serverFlowProvider = { mainViewModel.serversForGroup(group.id) },
                                     onBounds = { left, width -> itemBounds[index] = left to width },
+                                    onFocused = {
+                                        itemBounds[index]?.let { b ->
+                                            val pad = with(density) { TabBarPadding.toPx() }
+                                            val left = b.first
+                                            val right = b.first + b.second
+                                            val target = when {
+                                                left < pad -> scrollState.value - (pad - left)
+                                                right > pad + availablePx ->
+                                                    scrollState.value + (right - pad - availablePx)
+                                                else -> null
+                                            }
+                                            if (target != null) {
+                                                scope.launch {
+                                                    scrollState.animateScrollTo(
+                                                        target.roundToInt().coerceIn(
+                                                            0,
+                                                            scrollState.maxValue.coerceAtLeast(0)
+                                                        )
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    },
                                     onClick = { onTabClick(index) }
                                 )
                             }
@@ -191,13 +226,14 @@ fun GroupTabBar(
 @Composable
 private fun EqualOrNaturalTabsLayout(
     availablePx: Int,
+    itemHeight: Dp = TabHeight,
     content: @Composable () -> Unit
 ) {
     Layout(content = content) { measurables, _ ->
         if (measurables.isEmpty()) return@Layout layout(0, 0) {}
 
         val spacing = TabSpacing.roundToPx()
-        val tabHeight = TabHeight.roundToPx()
+        val tabHeight = itemHeight.roundToPx()
         val count = measurables.size
         val gaps = spacing * (count - 1)
         val natural = measurables.map { it.maxIntrinsicWidth(tabHeight) }
@@ -230,9 +266,12 @@ private fun EqualOrNaturalTabsLayout(
 private fun GroupTabItem(
     group: GroupMapItem,
     selected: Boolean,
+    isTv: Boolean,
+    height: Dp,
     railLeftPx: Float,
     serverFlowProvider: () -> StateFlow<List<ServersCache>>,
     onBounds: (left: Float, width: Float) -> Unit,
+    onFocused: () -> Unit = {},
     onClick: () -> Unit
 ) {
     val palette = LocalGlassPalette.current
@@ -247,7 +286,10 @@ private fun GroupTabItem(
 
     Box(
         modifier = Modifier
-            .height(TabHeight)
+            .height(height)
+            .clip(RailShape)
+            .tvFocusRing(RailShape, width = 2.dp)
+            .onFocusChanged { if (it.isFocused) onFocused() }
             // The parent layout fixes the width (equal share or natural); the pill
             // only reports where it landed so the highlight can follow it.
             .onGloballyPositioned { coords ->
@@ -278,7 +320,7 @@ private fun GroupTabItem(
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.labelLarge,
-                fontSize = 10.sp,
+                fontSize = if (isTv) 12.sp else 10.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                 letterSpacing = 0.sp,
                 color = labelColor,
@@ -291,7 +333,7 @@ private fun GroupTabItem(
                     softWrap = false,
                     overflow = TextOverflow.Clip,
                     style = MaterialTheme.typography.labelLarge,
-                    fontSize = 8.sp,
+                    fontSize = if (isTv) 10.sp else 8.sp,
                     fontWeight = FontWeight.Medium,
                     letterSpacing = 0.sp,
                     color = countColor

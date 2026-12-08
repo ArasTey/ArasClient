@@ -40,6 +40,7 @@ import com.aras.client.ui.AboutActivity
 import com.aras.client.ui.backup.BackupActivity
 import com.aras.client.ui.base.HelperBaseComponentActivity
 import com.aras.client.ui.checkupdate.CheckUpdateActivity
+import com.aras.client.ui.compose.LocalTvMode
 import com.aras.client.ui.export.ArascPasswordDialog
 import com.aras.client.ui.export.ExportActivity
 import com.aras.client.ui.logcat.LogcatActivity
@@ -139,6 +140,7 @@ class MainActivity : HelperBaseComponentActivity() {
         handleSubscriptionNavigation(intent)
     }
 
+
     private fun handleSubscriptionNavigation(intent: Intent?) {
         if (intent?.action != SubscriptionNavigation.ACTION_OPEN_SUBSCRIPTION) return
         val subId = intent.getStringExtra(SubscriptionNavigation.EXTRA_SUBSCRIPTION_ID).orEmpty()
@@ -187,9 +189,12 @@ class MainActivity : HelperBaseComponentActivity() {
         // No first-run questions: the defaults (auto sort on, auto connect off,
         // ping chips on, traffic/expiry/announcement on, Free subs on) already
         // match them, and every toggle lives in Settings for changing later.
+        // Android TV has no Quick Settings tiles, so the phone-only hint would be a
+        // dead end on a remote: skip it there and never show it again on that box.
+        val isTv = LocalTvMode.current
         var showQuickSettingsInfo by remember {
             mutableStateOf(
-                !MmkvManager.decodeSettingsBool(
+                !isTv && !MmkvManager.decodeSettingsBool(
                     AppConfig.PREF_QUICK_SETTINGS_TILES_INFO_SHOWN,
                     false,
                 )

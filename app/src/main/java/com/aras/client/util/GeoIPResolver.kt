@@ -30,8 +30,14 @@ object GeoIPResolver {
     private const val CACHE_PREFIX = "geoip_host_"
     private const val BATCH_SIZE = 100
     private const val DNS_TIMEOUT_MS = 4000L
+    /** Offline / blocked-DNS bursts used to log one warning per config; wait before retrying. */
+    private const val FAILURE_COOLDOWN_MS = 10 * 60 * 1000L
 
     private val memCache = ConcurrentHashMap<String, String>()
+
+    /** Do not retry a failed batch (no DNS, endpoint unreachable) before this instant. */
+    @Volatile
+    private var retryAfterMillis = 0L
 
     /**
      * Bumped whenever a lookup is written into the cache.
@@ -72,6 +78,9 @@ object GeoIPResolver {
 
     /** Concurrent callers share one refresh pass; the second sees the first pass's cache. */
     suspend fun refresh(hosts: List<String>) = refreshMutex.withLock {
+        val startedAt = System.currentTimeMillis()
+        if (startedAt < retryAfterMillis) return@withLock
+
         val missing = hosts
             .filter { it.isNotBlank() && cached(it).isBlank() }
             .distinct()
@@ -93,19 +102,31 @@ object GeoIPResolver {
                 }
             }.awaitAll().filterNotNull().toMap()
         }
-        if (resolved.isEmpty()) return@withLock
+        if (resolved.isEmpty()) {
+            retryAfterMillis = System.currentTimeMillis() + FAILURE_COOLDOWN_MS
+            LogUtil.w(
+                AppConfig.TAG,
+                "GeoIP refresh skipped: no host could be resolved (offline or DNS blocked), retrying later",
+            )
+            return@withLock
+        }
 
+        var firstFailure: String? = null
+        var wroteAny = false
         resolved.values.distinct().chunked(BATCH_SIZE).forEach { batch ->
             try {
                 val body = JsonUtil.toJson(batch).toRequestBody("application/json".toMediaType())
                 val request = Request.Builder().url(BATCH_URL).post(body).build()
                 client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) return@use
+                    if (!response.isSuccessful) {
+                        if (firstFailure == null) firstFailure = "HTTP ${response.code}"
+                        return@use
+                    }
                     val json = response.body?.string() ?: return@use
                     val root = try {
                         com.google.gson.JsonParser.parseString(json)
                     } catch (e: Exception) {
-                        LogUtil.w(AppConfig.TAG, "GeoIP: bad response: ${e.message}")
+                        if (firstFailure == null) firstFailure = "bad response: ${e.message}"
                         return@use
                     }
                     if (!root.isJsonArray) return@use
@@ -129,11 +150,24 @@ object GeoIPResolver {
                             wrote = true
                         }
                     }
-                    if (wrote) publish()
+                    if (wrote) {
+                        wroteAny = true
+                        publish()
+                    }
                 }
             } catch (e: Exception) {
-                LogUtil.w(AppConfig.TAG, "GeoIP batch lookup failed: ${e.message}")
+                if (firstFailure == null) firstFailure = e.message
             }
+        }
+
+        // One warning per pass, then a cooldown: the per-config calls all share this
+        // mutex, so the next pass would otherwise retry the same dead endpoint.
+        if (!wroteAny && firstFailure != null) {
+            retryAfterMillis = System.currentTimeMillis() + FAILURE_COOLDOWN_MS
+            LogUtil.w(
+                AppConfig.TAG,
+                "GeoIP batch lookup failed: $firstFailure; retrying in ${FAILURE_COOLDOWN_MS / 60_000} min",
+            )
         }
     }
 

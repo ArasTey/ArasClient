@@ -39,6 +39,7 @@
     <string name="toast_services_stop">Stopping service</string>
     <string name="toast_services_success">Service started successfully</string>
     <string name="toast_services_failure">Failed to start service</string>
+    <string name="toast_service_unreachable">The VPN service stopped responding. Please try again.</string>
 
     <!--ServerActivity-->
     <string name="title_server">Config</string>
@@ -82,6 +83,40 @@
     <string name="server_lab_aether_fingerprint">TLS fingerprint</string>
     <string name="server_lab_aether_exit_node">Exit node (blank = direct exit)</string>
     <string name="server_lab_aether_masque_sni">MASQUE SNI (default www.cloudflare.com)</string>
+    <string name="masque_sni_manager">MASQUE SNI Manager</string>
+    <string name="masque_sni_manual_hint">The name the MASQUE TLS handshakes put in their ClientHello. A test passes real traffic through the tunnel, not just DNS or a TLS handshake.</string>
+    <string name="masque_sni_mode">SNI selection mode</string>
+    <string name="masque_sni_mode_default">Default</string>
+    <string name="masque_sni_mode_auto">Automatic (scan)</string>
+    <string name="masque_sni_mode_manual">Manual</string>
+    <string name="masque_sni_mode_custom">Custom domain</string>
+    <string name="masque_sni_default_note">The core sends its own name, www.cloudflare.com.</string>
+    <string name="masque_sni_auto_note">The names are tried in order when you connect, and the first that passes is saved on this profile.</string>
+    <string name="masque_sni_manual_label">SNI from the list</string>
+    <string name="masque_sni_custom_label">Custom SNI domain</string>
+    <string name="masque_sni_custom_hint">e.g. chatgpt.com</string>
+    <string name="masque_sni_invalid">That is not a valid domain name.</string>
+    <string name="masque_sni_active">Active SNI: %1$s</string>
+    <string name="masque_sni_test">Test SNI</string>
+    <string name="masque_sni_scan">Scan all SNI</string>
+    <string name="masque_sni_testing">Testing %1$s…</string>
+    <string name="masque_sni_cancel">Stop</string>
+    <string name="masque_sni_stopped">Stopped. Nothing was changed.</string>
+    <string name="masque_sni_connected">Connected through the tunnel</string>
+    <string name="masque_sni_failed">Traffic did not pass through the tunnel</string>
+    <string name="masque_sni_ipv4">IPv4</string>
+    <string name="masque_sni_ipv6">IPv6</string>
+    <string name="masque_sni_elapsed">Total: %1$d ms</string>
+    <string name="masque_sni_scanning">Tested %1$d of %2$d</string>
+    <string name="masque_sni_scan_found">Passing SNI: %1$s</string>
+    <string name="masque_sni_scan_none">No SNI carried traffic through the tunnel.</string>
+    <string name="masque_sni_list_empty">The SNI list is empty.</string>
+    <string name="masque_sni_need_masque">SNI selection applies to MASQUE and MIM only.</string>
+    <string name="masque_sni_need_off">Disconnect the VPN before testing an SNI.</string>
+    <string name="masque_sni_needs_gateway">Run the endpoint scan in the identity section below first. The SNI tests dial the gateway that scan keeps; without one there is nothing to prove a name over.</string>
+    <string name="masque_sni_edit_list">Edit SNI list</string>
+    <string name="masque_sni_list_title">SNI list</string>
+    <string name="masque_sni_list_hint">One domain per line. Invalid lines are dropped when you save.</string>
     <string name="server_lab_aether_ech">Encrypted Client Hello (ECH)</string>
     <string name="server_lab_aether_ech_dns">ECH key resolver (default udp://1.1.1.1)</string>
     <string name="server_lab_aether_ech_domain">ECH key domain (default cloudflare-ech.com)</string>
@@ -932,6 +967,7 @@
     <string name="title_smart_connect">Connect to fastest</string>
     <string name="smart_connect_none">No reachable server found</string>
     <string name="bar_tap_to_connect">Tap to connect</string>
+    <string name="bar_press_ok_to_connect">Press OK to connect</string>
     <string name="toast_connect_first_to_test">Connect first, then tap here to test the server</string>
     <string name="bar_test">Test</string>
     <string name="title_test_single">Test this server</string>

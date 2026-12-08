@@ -7,11 +7,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -25,6 +29,8 @@ import com.aras.client.ui.compose.GlassMenuDivider
 import com.aras.client.ui.compose.GlassMenuRow
 import com.aras.client.ui.compose.GlassPalette
 import com.aras.client.ui.compose.LocalGlassPalette
+import com.aras.client.ui.compose.LocalTvMode
+import com.aras.client.ui.compose.rememberIsTelevision
 import com.aras.client.ui.compose.glassPanel
 
 private enum class ImportMenuAction(
@@ -223,8 +229,16 @@ fun ShareMethodDialog(
         editable = profile.configType.hasEditor,
     )
     val palette = LocalGlassPalette.current
+    val isTv = LocalTvMode.current || rememberIsTelevision()
+    val firstAction = remember { FocusRequester() }
+    LaunchedEffect(isTv) {
+        if (!isTv) return@LaunchedEffect
+        kotlinx.coroutines.delay(120)
+        runCatching { firstAction.requestFocus() }
+    }
 
     Dialog(onDismissRequest = onDismiss) {
+        CompositionLocalProvider(LocalTvMode provides isTv) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -236,11 +250,12 @@ fun ShareMethodDialog(
                 )
                 .padding(horizontal = 6.dp, vertical = 8.dp)
         ) {
-            menuActions.forEach { action ->
+            menuActions.forEachIndexed { index, action ->
                 GlassMenuRow(
                     iconRes = action.iconRes(),
                     label = stringResource(action.labelRes),
                     tint = action.tint(palette),
+                    modifier = if (index == 0) Modifier.focusRequester(firstAction) else Modifier,
                     onClick = {
                         onDismiss()
                         when (action) {
@@ -255,6 +270,7 @@ fun ShareMethodDialog(
                     }
                 )
             }
+        }
         }
     }
 }

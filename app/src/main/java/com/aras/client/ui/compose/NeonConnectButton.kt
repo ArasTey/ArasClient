@@ -29,7 +29,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.aras.client.R
-
 /**
  * The connect button.
  *
@@ -49,6 +48,7 @@ fun NeonConnectButton(
     isConnecting: Boolean = false,
 ) {
     val palette = LocalGlassPalette.current
+    val isTv = LocalTvMode.current
     val lit = Color(0xFF30E08A)
     val pending = palette.amber
     val active = isRunning || isConnecting
@@ -89,7 +89,7 @@ fun NeonConnectButton(
 
     Box(
         modifier = modifier
-            .size(58.dp)
+            .size(if (isTv) 66.dp else 58.dp)
             .scale(popScale)
             .clip(CircleShape)
             .background(if (active) activeFill else idleFill)
@@ -98,6 +98,9 @@ fun NeonConnectButton(
                 color = if (active) activeColor else idleEdge,
                 shape = CircleShape,
             )
+            // Inside the background, not on the caller's modifier: an outer ring
+            // would be covered by the opaque fill and never visible.
+            .tvFocusRing(CircleShape, width = 3.dp, focusScale = 1.05f)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -136,7 +139,7 @@ fun NeonConnectButton(
                 if (active) R.string.acc_stop else R.string.acc_start
             ),
             tint = if (active) activeColor else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(25.dp),
+            modifier = Modifier.size(if (isTv) 30.dp else 25.dp),
         )
     }
 }

@@ -40,6 +40,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -58,10 +60,12 @@ import com.aras.client.R
 import com.aras.client.ui.compose.CardCornerRadius
 import com.aras.client.ui.compose.GlassPalette
 import com.aras.client.ui.compose.LocalGlassPalette
+import com.aras.client.ui.compose.LocalTvMode
 import com.aras.client.ui.compose.NeonConnectButton
 import com.aras.client.ui.compose.formatBytes
 import com.aras.client.ui.compose.formatDuration
 import com.aras.client.ui.compose.glassPanel
+import com.aras.client.ui.compose.tvFocusRing
 import com.aras.client.util.ConnectionStatsManager
 import kotlinx.coroutines.delay
 
@@ -78,9 +82,11 @@ fun MainBottomBar(
     subtitleOverride: String? = null,
     subtitleIp: String? = null,
     isConnecting: Boolean = false,
-    showSmartConnect: Boolean = true
+    showSmartConnect: Boolean = true,
+    connectFocusRequester: FocusRequester? = null,
 ) {
     val palette = LocalGlassPalette.current
+    val isTv = LocalTvMode.current
     val dotColor = when {
         isRunning -> palette.pingGood
         isConnecting -> palette.amber
@@ -125,7 +131,12 @@ fun MainBottomBar(
                     borderColor = Color.Transparent,
                     borderWidth = 0.dp
                 )
-                .clickable(onClick = { onAction(MainAction.TestCurrentServer) })
+                // A remote cannot tap this strip, and a focus stop whose only action
+                // is "test" would sit between the list and the connect button.
+                .then(
+                    if (isTv) Modifier
+                    else Modifier.clickable(onClick = { onAction(MainAction.TestCurrentServer) })
+                )
         ) {
             if (isRunning) {
                 SessionStatsRow(palette)
@@ -175,6 +186,7 @@ fun MainBottomBar(
                     )
                     // Null requests the disconnected hint; empty explicitly hides the subtitle.
                     val subtitle = subtitleOverride ?: if (isRunning) ""
+                        else if (isTv) stringResource(R.string.bar_press_ok_to_connect)
                         else stringResource(R.string.bar_tap_to_connect)
                     if (subtitle.isNotEmpty() || !subtitleIp.isNullOrEmpty()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -221,10 +233,11 @@ fun MainBottomBar(
                 if (showSmartConnect) {
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(if (isTv) 46.dp else 40.dp)
                             .clip(CircleShape)
                             .background(palette.chipFill)
                             .border(0.8.dp, palette.accent.copy(alpha = 0.20f), CircleShape)
+                            .tvFocusRing(CircleShape, width = 2.5.dp, focusScale = 1.06f)
                             .clickable(onClick = { onAction(MainAction.SmartConnect) }),
                         contentAlignment = Alignment.Center
                     ) {
@@ -232,7 +245,7 @@ fun MainBottomBar(
                             painter = painterResource(R.drawable.ic_smart_connect_24dp),
                             contentDescription = stringResource(R.string.title_smart_connect),
                             tint = palette.accent,
-                            modifier = Modifier.size(21.dp)
+                            modifier = Modifier.size(if (isTv) 24.dp else 21.dp)
                         )
                     }
                     Spacer(Modifier.width(8.dp))
@@ -243,6 +256,16 @@ fun MainBottomBar(
                         isRunning = isRunning,
                         isConnecting = isConnecting,
                         onClick = { onAction(MainAction.ToggleService) },
+                        // The ring lives inside NeonConnectButton, after its own
+                        // background, so it is not painted over.
+                        modifier = Modifier
+                            .then(
+                                if (connectFocusRequester != null) {
+                                    Modifier.focusRequester(connectFocusRequester)
+                                } else {
+                                    Modifier
+                                }
+                            ),
                     )
                 }
             }

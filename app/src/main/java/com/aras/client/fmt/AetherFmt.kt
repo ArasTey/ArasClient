@@ -1,6 +1,8 @@
 package com.aras.client.fmt
 
 import com.aras.client.AppConfig
+import com.aras.client.core.aether.AetherSniMode
+import com.aras.client.core.aether.MasqueSniManager
 import com.aras.client.dto.AetherEndpoint
 import com.aras.client.dto.AetherRange
 import com.aras.client.dto.entities.ProfileItem
@@ -62,6 +64,10 @@ object AetherFmt : FmtBase() {
         config.aetherApiSni = queryParam["api_sni"]
         config.aetherApiHost = queryParam["api_host"]
         config.aetherMasqueSni = queryParam["masque_sni"]
+        config.aetherMasqueSniMode = queryParam["masque_sni_mode"]
+            ?.let { AetherSniMode.fromString(it).type }
+            ?: queryParam["masque_sni"]?.takeIf { it.isNotBlank() }?.let { AetherSniMode.MANUAL.type }
+            ?: AetherSniMode.DEFAULT.type
         config.aetherDns = queryParam["dns"]
         config.aetherExitLoc = queryParam["exit_loc"]
         config.aetherListenPort = listenPortOf(queryParam["listen"])?.let(::storedListenPort)
@@ -133,8 +139,12 @@ object AetherFmt : FmtBase() {
                 config.aetherEchDomain?.takeIf { it.isNotBlank() }
                     ?.let { query["ech_domain"] = it }
             }
-            config.aetherMasqueSni?.takeIf { it.isNotBlank() }
-                ?.let { query["masque_sni"] = it }
+            val sniMode = MasqueSniManager.modeOf(config)
+            if (sniMode != AetherSniMode.DEFAULT) {
+                query["masque_sni_mode"] = sniMode.type
+                config.aetherMasqueSni?.takeIf { it.isNotBlank() }
+                    ?.let { query["masque_sni"] = it }
+            }
         }
         // The calls that register and renew the key go to the WARP API on every carrier.
         config.aetherApiAddress?.takeIf { it.isNotBlank() }

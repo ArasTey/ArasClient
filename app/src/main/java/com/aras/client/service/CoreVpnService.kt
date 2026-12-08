@@ -23,6 +23,7 @@ import com.aras.client.handler.AppLocaleManager
 import com.aras.client.handler.MmkvManager
 import com.aras.client.handler.NotificationManager
 import com.aras.client.handler.SettingsManager
+import com.aras.client.helper.MessageHelper
 import com.aras.client.root.RootLanSharing
 import com.aras.client.util.LogUtil
 import com.aras.client.util.Utils
@@ -39,6 +40,10 @@ class CoreVpnService : VpnService(), ServiceControl {
     /** Set when a stop arrives mid-start; the setup thread finishes the teardown. */
     @Volatile
     private var stopRequested = false
+
+    /** Why the current start attempt failed, to report it to the UI. */
+    @Volatile
+    private var lastStartError: String? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -65,7 +70,9 @@ class CoreVpnService : VpnService(), ServiceControl {
         // Ensure VPN interface is properly closed when the service is destroyed without
         // going through stopAllService() (e.g. when killed unexpectedly). isRunning is
         // set to false at the start of stopAllService(), so this guard prevents a double-close.
-        if (isRunning) {
+        if (isRunning || isStartingLock.get()) {
+            isRunning = false
+            stopRequested = true
             try {
                 if (::mInterface.isInitialized) {
                     mInterface.close()
@@ -74,10 +81,15 @@ class CoreVpnService : VpnService(), ServiceControl {
             } catch (e: Exception) {
                 LogUtil.e(AppConfig.TAG, "StartCore-VPN: Failed to close interface in onDestroy", e)
             }
+            try {
+                tun2SocksService?.stopTun2Socks()
+            } catch (e: Exception) {
+                LogUtil.e(AppConfig.TAG, "StartCore-VPN: Failed to stop tun2socks in onDestroy", e)
+            }
+            tun2SocksService = null
             // Destroyed without stopAllService(): the core and its aether/Tor helpers must
             // end here too, or they keep their listeners and the next connect finds the
             // daemon "running" with nothing able to stop it.
-            isRunning = false
             CoreServiceManager.stopCoreLoop()
         }
 
@@ -101,33 +113,45 @@ class CoreVpnService : VpnService(), ServiceControl {
             return START_NOT_STICKY
         }
         stopRequested = false
+        lastStartError = null
         LogUtil.i(AppConfig.TAG, "StartCore-VPN: Service command received, systemVpnStart=$isSystemVpnStart")
         // Setup resolves server DNS and initializes the native core, which can
         // block for seconds on unreachable hosts; keep it off the main thread
         // so the system does not ANR the service while it starts.
         Thread {
-            if (!setupVpnService()) {
-                unlockStart()
-                // Stop service if setup fails to avoid infinite restart loops (START_STICKY)
-                stopSelf()
-                return@Thread
-            }
-            if (stopRequested) {
-                // The stop arrived while the interface was being set up. Close what the
-                // setup just created instead of starting a core for a cancelled session,
-                // or the interface would outlive the stop.
-                LogUtil.i(AppConfig.TAG, "StartCore-VPN: Stop requested during setup")
-                isRunning = false
-                try {
-                    if (::mInterface.isInitialized) mInterface.close()
-                } catch (e: Exception) {
-                    LogUtil.w(AppConfig.TAG, "StartCore-VPN: Failed to close interface after stop", e)
+            var failure: String? = null
+            var started = false
+            try {
+                failure = setupVpnService()
+                if (failure == null && !stopRequested) {
+                    started = startService()
+                }
+            } catch (t: Throwable) {
+                // UnsatisfiedLinkError, ExceptionInInitializerError and anything else
+                // thrown by the native layer are Errors as well: left uncaught they
+                // kill the daemon with the VPN interface still established.
+                LogUtil.e(AppConfig.TAG, "StartCore-VPN: setup failed unexpectedly", t)
+                failure = t.message?.takeUnless { it.isBlank() } ?: t.javaClass.simpleName
+            } finally {
+                // A stop that arrived while the core was starting could not undo a
+                // session that did not exist yet, so end the one that just came up.
+                // Capture the flag first: the teardown below sets it as well.
+                val cancelled = stopRequested
+                if (failure != null || cancelled || !started) {
+                    if (started && cancelled) {
+                        LogUtil.i(AppConfig.TAG, "StartCore-VPN: Stop arrived during startup; ending the session")
+                    }
+                    // Close whatever the setup created and tell the UI the session is
+                    // over, so the connecting indicator cannot be left spinning.
+                    stopAllService()
+                }
+                if (failure != null && !cancelled) {
+                    lastStartError = failure
+                    notifyStartFailure(failure)
+                    stopSelf()
                 }
                 unlockStart()
-                stopSelf()
-                return@Thread
             }
-            startService()
         }.start()
         return START_STICKY
     }
@@ -136,19 +160,21 @@ class CoreVpnService : VpnService(), ServiceControl {
         return this
     }
 
-    override fun startService() {
+    override fun startService(): Boolean {
         if (!::mInterface.isInitialized) {
             LogUtil.e(AppConfig.TAG, "StartCore-VPN: Interface not initialized")
-            return
+            lastStartError = "VPN interface was not ready"
+            notifyStartFailure(lastStartError!!)
+            return false
         }
         if (!CoreServiceManager.startCoreLoop(mInterface)) {
             LogUtil.e(AppConfig.TAG, "StartCore-VPN: Failed to start core loop")
-            stopAllService()
-            return
+            return false
         }
 
         // Start LAN sharing if enabled in settings
         RootLanSharing.startClientSharing(this)
+        return true
     }
 
     override fun stopService() {
@@ -171,29 +197,34 @@ class CoreVpnService : VpnService(), ServiceControl {
     /**
      * Sets up the VPN service.
      * Prepares the VPN and configures it if preparation is successful.
+     *
+     * @return null on success, or a user-facing reason when it could not start.
      */
-    private fun setupVpnService(): Boolean {
+    private fun setupVpnService(): String? {
         val prepare = prepare(this)
         if (prepare != null) {
             LogUtil.e(AppConfig.TAG, "StartCore-VPN: Permission not granted")
-            return false
+            return "VPN permission not granted"
         }
+
+        if (stopRequested) return null
 
         if (configureVpnService() != true) {
             LogUtil.e(AppConfig.TAG, "StartCore-VPN: Configuration failed")
-            return false
+            return "VPN interface could not be configured"
         }
+
+        if (stopRequested) return null
 
         // Hev forwards the TUN to the core's local SOCKS, so it must be up before the
         // core starts. A broken native binding surfaces as an UnsatisfiedLinkError,
         // which is an Error: left uncaught it ends the service process with the
         // interface already established, so the session looks up and carries nothing.
         if (!runTun2socks()) {
-            stopAllService()
-            return false
+            return lastStartError ?: "tun2socks could not start"
         }
 
-        return true
+        return null
     }
 
     /**
@@ -234,12 +265,23 @@ class CoreVpnService : VpnService(), ServiceControl {
             ) { e ->
                 LogUtil.w(AppConfig.TAG, "StartCore-VPN: establishing the VPN interface with IPv6 failed, trying without IPv6", e)
             }
+            // The stop may have run while establish() was in progress: it could not
+            // see this descriptor, so close it here instead of leaking an interface
+            // that outlives the service instance.
+            if (stopRequested) {
+                try {
+                    mInterface.close()
+                } catch (e: Exception) {
+                    LogUtil.w(AppConfig.TAG, "StartCore-VPN: Failed to close interface after a mid-setup stop", e)
+                }
+                return false
+            }
             isRunning = true
             ConnectionStatsManager.onSessionStarted()
             return true
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "StartCore-VPN: setting up the VPN interface failed", e)
-            stopAllService()
+            lastStartError = e.message?.takeUnless { it.isBlank() } ?: "VPN interface setup failed"
         }
         return false
     }
@@ -378,22 +420,37 @@ class CoreVpnService : VpnService(), ServiceControl {
             return true
         }
 
+        // A stop can arrive while the interface is already established; opening the
+        // tunnel now would then attach it to a session the user has ended.
+        if (stopRequested) {
+            LogUtil.i(AppConfig.TAG, "StartCore-VPN: Stop requested before tun2socks")
+            return false
+        }
+
         return try {
-            tun2SocksService = TProxyService(
+            val service = TProxyService(
                 context = applicationContext,
                 vpnInterface = mInterface,
                 isRunningProvider = { isRunning },
                 restartCallback = { runTun2socks() }
             )
-            tun2SocksService?.startTun2Socks()
-            true
-        } catch (e: Throwable) {
+            tun2SocksService = service
+            if (!service.startTun2Socks()) {
+                tun2SocksService = null
+                lastStartError = "hev-socks5-tunnel could not start"
+                false
+            } else {
+                true
+            }
+        } catch (t: Throwable) {
             tun2SocksService = null
-            LogUtil.e(AppConfig.TAG, "StartCore-VPN: tun2socks could not start", e)
+            lastStartError = t.message?.takeUnless { it.isBlank() } ?: t.javaClass.simpleName
+            LogUtil.e(AppConfig.TAG, "StartCore-VPN: tun2socks could not start", t)
             false
         }
     }
 
+    @Synchronized
     private fun stopAllService(isForced: Boolean = true) {
         stopRequested = true
 //        val configName = defaultDPreference.getPrefString(PREF_CURR_CONFIG_GUID, "")
@@ -439,13 +496,21 @@ class CoreVpnService : VpnService(), ServiceControl {
         }
     }
 
+    private fun notifyStartFailure(message: String) {
+        try {
+            MessageHelper.sendMsg2UI(applicationContext, AppConfig.MSG_STATE_START_FAILURE, message)
+        } catch (e: Exception) {
+            LogUtil.e(AppConfig.TAG, "StartCore-VPN: Failed to report the start failure", e)
+        }
+    }
+
     fun tryLockStart(): Boolean {
         return isStartingLock.compareAndSet(false, true)
     }
 
     fun unlockStart() {
         isStartingLock.set(false)
-        LogUtil.w(AppConfig.TAG, "StartCore-VPN: unlockStart")
+        LogUtil.d(AppConfig.TAG, "StartCore-VPN: start lock released")
     }
 }
 

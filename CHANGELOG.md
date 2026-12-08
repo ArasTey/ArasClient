@@ -4,6 +4,21 @@ Notable user-facing changes in each release. The full commit history is
 on GitHub; CI turns the matching section here into the release notes
 when a version is tagged.
 
+## 1.9.1
+
+### New
+- Android TV support: the layout is scrolled back to a readable 960dp frame with overscan-safe margins, every control the D-pad can reach draws a focus ring, and each config carries a ⋮ button that opens share, edit and delete (the inline icons cannot be reached with a remote)
+
+### Fixed
+- 32-bit Android could not load the tunnel library: the daemon died with `dlopen failed: unknown reloc type 17`, the VPN key icon dropped, and the connect button spun forever. The library is rebuilt with emulated TLS, and a test plus a CI audit now reject a rebuild that brings the relocation back
+- A core or tunnel that fails to start now reports the reason and clears the spinner instead of leaving a session that never connects; a core process that dies mid-connect is detected within seconds
+- A failed or cancelled start no longer leaves the VPN interface or its key icon behind
+
+### Under the hood
+- Updated the xray core to patterniha v26.12.1: TLS record handling fix, HTTPUpgrade data-loss fix, uTLS fingerprint selection, and a batch of upstream security and stability fixes
+- Geo data now comes from the maintained FDeghy/Iran-v2ray-rules fork (Chocolate4U is inactive)
+- Fixed MASQUE server-side forwarding so client TCP/UDP flows reach the dispatcher
+
 ## 1.9.0
 
 ### New

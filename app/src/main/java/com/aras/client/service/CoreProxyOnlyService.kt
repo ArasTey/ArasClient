@@ -66,8 +66,9 @@ class CoreProxyOnlyService : Service(), ServiceControl {
     /**
      * Starts the service.
      */
-    override fun startService() {
+    override fun startService(): Boolean {
         // do nothing
+        return true
     }
 
     /**

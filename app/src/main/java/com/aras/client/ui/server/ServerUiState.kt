@@ -10,6 +10,8 @@ import com.aras.client.AppConfig.WIREGUARD_LOCAL_ADDRESS_V4
 import com.aras.client.AppConfig.WIREGUARD_LOCAL_MTU
 import com.aras.client.dto.AetherEndpoint
 import com.aras.client.dto.entities.ProfileItem
+import com.aras.client.core.aether.AetherSniMode
+import com.aras.client.core.aether.MasqueSniManager
 import com.aras.client.enums.AetherProtocol
 import com.aras.client.enums.AetherIpVersion
 import com.aras.client.enums.AetherPsiphon
@@ -83,6 +85,7 @@ class ServerUiState(
     aetherApiSni: String = "",
     aetherApiHost: String = "",
     aetherMasqueSni: String = "",
+    aetherMasqueSniMode: String = AetherSniMode.DEFAULT.type,
     aetherDns: String = "",
     aetherExitLoc: String = "",
     aetherListenPort: String = "",
@@ -186,6 +189,7 @@ class ServerUiState(
     var aetherApiSni by mutableStateOf(aetherApiSni)
     var aetherApiHost by mutableStateOf(aetherApiHost)
     var aetherMasqueSni by mutableStateOf(aetherMasqueSni)
+    var aetherMasqueSniMode by mutableStateOf(aetherMasqueSniMode)
     var aetherDns by mutableStateOf(aetherDns)
     var aetherExitLoc by mutableStateOf(aetherExitLoc)
     var aetherListenPort by mutableStateOf(aetherListenPort)
@@ -316,6 +320,11 @@ class ServerUiState(
             aetherApiSni = aetherApiSni.nullIfBlank(),
             aetherApiHost = aetherApiHost.nullIfBlank(),
             aetherMasqueSni = aetherMasqueSni.nullIfBlank(),
+            aetherMasqueSniMode = if (AetherProtocol.fromString(aetherProtocol).overMasque) {
+                aetherMasqueSniMode
+            } else {
+                null
+            },
             aetherDns = aetherDns.nullIfBlank(),
             aetherExitLoc = aetherExitLoc.nullIfBlank(),
             aetherListenPort = aetherListenPort.nullIfBlank(),
@@ -453,6 +462,7 @@ class ServerUiState(
                 aetherApiSni = initialConfig.aetherApiSni ?: "",
                 aetherApiHost = initialConfig.aetherApiHost ?: "",
                 aetherMasqueSni = initialConfig.aetherMasqueSni ?: "",
+                aetherMasqueSniMode = MasqueSniManager.modeOf(initialConfig).type,
                 aetherDns = initialConfig.aetherDns ?: "",
                 aetherExitLoc = initialConfig.aetherExitLoc ?: "",
                 aetherListenPort = initialConfig.aetherListenPort ?: "",

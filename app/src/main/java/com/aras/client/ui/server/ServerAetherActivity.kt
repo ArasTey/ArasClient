@@ -12,11 +12,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,8 +34,14 @@ import androidx.compose.ui.unit.dp
 import com.aras.client.core.aether.AetherCore
 import com.aras.client.core.aether.AetherCoreManager
 import com.aras.client.core.aether.AetherScanner
+import com.aras.client.core.aether.AetherSniMode
+import com.aras.client.core.aether.AetherSniTester
 import com.aras.client.core.aether.AetherIdentityManager
 import com.aras.client.core.aether.AetherIdentityStatus
+import com.aras.client.core.aether.MasqueSniManager
+import com.aras.client.core.aether.SniFamilyResult
+import com.aras.client.core.aether.SniTestResult
+import com.aras.client.enums.AetherIpVersion
 import com.aras.client.enums.AetherProtocol
 import com.aras.client.enums.AetherPsiphon
 import com.aras.client.enums.AetherTor
@@ -44,6 +49,7 @@ import com.aras.client.fmt.AetherFmt
 import com.aras.client.util.LogUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -245,7 +251,7 @@ class ServerAetherActivity : BaseServerActivity() {
                 { uiState.aetherCommand = it },
             )
 
-            AetherCarriersSection(uiState)
+            AetherCarriersSection(uiState, scope)
 
             AetherIdentitySection(uiState, scope)
         }
@@ -270,6 +276,21 @@ class ServerAetherActivity : BaseServerActivity() {
         config.aetherCommand?.nullIfBlank()?.let { command ->
             if (AetherCore.ofCommand(command) == null) {
                 toastError(R.string.server_lab_aether_command_bad)
+                return false
+            }
+        }
+        // The SNI selector is only meaningful on the MASQUE carriers, and the core
+        // refuses anything that is not a domain name. Catch it here rather than at
+        // connect time, where the core would stop on its own.
+        if (AetherProtocol.fromString(config.aetherProtocol).overMasque) {
+            val sni = config.aetherMasqueSni?.nullIfBlank()
+            val sniMode = MasqueSniManager.modeOf(config)
+            if ((sniMode == AetherSniMode.CUSTOM || sniMode == AetherSniMode.MANUAL) && sni == null) {
+                toastError(R.string.masque_sni_invalid)
+                return false
+            }
+            if (sni != null && !MasqueSniManager.isValid(sni)) {
+                toastError(R.string.masque_sni_invalid)
                 return false
             }
         }
@@ -331,7 +352,7 @@ class ServerAetherActivity : BaseServerActivity() {
      * them go together only nested.
      */
     @Composable
-    private fun AetherCarriersSection(state: ServerUiState) {
+    private fun AetherCarriersSection(state: ServerUiState, scope: kotlinx.coroutines.CoroutineScope) {
         val psiphon = AetherPsiphon.fromString(state.aetherPsiphon)
         val tor = AetherTor.fromString(state.aetherTor)
         val overMasque = AetherProtocol.fromString(state.aetherProtocol).overMasque
@@ -384,11 +405,7 @@ class ServerAetherActivity : BaseServerActivity() {
         // aether 2.3 on the MASQUE carrier: the name the handshakes put in their
         // ClientHello, and Encrypted Client Hello with its lookup settings.
         if (overMasque) {
-            FormTextField(
-                stringResource(R.string.server_lab_aether_masque_sni),
-                state.aetherMasqueSni,
-                { state.aetherMasqueSni = it },
-            )
+            MasqueSniSection(state, scope)
             FormToggleField(
                 label = stringResource(R.string.server_lab_aether_ech),
                 checked = state.aetherEch,
@@ -445,6 +462,473 @@ class ServerAetherActivity : BaseServerActivity() {
                     options = stringArrayResource(R.array.aether_tor_relays).toList(),
                     onValueChange = { state.aetherTorRelays = it },
                 )
+            }
+        }
+    }
+
+    /**
+     * The MASQUE SNI manager: the mode, the name, and a test that proves the name over
+     * real tunnel traffic rather than a DNS answer or a bare TLS handshake.
+     *
+     * Only the MASQUE carriers show this section. The chosen name reaches the core as
+     * --masque-sni, which aether puts in the ClientHello of both HTTP/3 and HTTP/2.
+     */
+    @Composable
+    private fun MasqueSniSection(state: ServerUiState, scope: kotlinx.coroutines.CoroutineScope) {
+        val context = LocalContext.current
+        var pool by remember { mutableStateOf(MasqueSniManager.loadList()) }
+        var editingList by remember { mutableStateOf(false) }
+        var draft by remember { mutableStateOf("") }
+        var busy by remember { mutableStateOf<String?>(null) }
+        var status by remember { mutableStateOf<String?>(null) }
+        var ipv4 by remember { mutableStateOf<SniFamilyResult?>(null) }
+        var ipv6 by remember { mutableStateOf<SniFamilyResult?>(null) }
+        var elapsed by remember { mutableStateOf<Long?>(null) }
+        var scanIndex by remember { mutableStateOf(0) }
+        var scanTotal by remember { mutableStateOf(0) }
+        // Set the moment the user presses stop, so the completion handler reports a stop
+        // instead of a result the run happened to produce on its way out.
+        var stopping by remember { mutableStateOf(false) }
+        val log = remember { mutableStateListOf<String>() }
+
+        val mode = AetherSniMode.fromString(state.aetherMasqueSniMode)
+        // The sweep dials the profile's gateway, so it only makes sense once the endpoint
+        // scan has put one there; before that every name would wait on a gateway sweep.
+        val profileNow = state.toProfileItem(initialConfig)
+        val hasGateway = AetherSniTester.hasGateway(profileNow)
+        val families = AetherSniTester.familiesFor(profileNow)
+        val modeChoices = listOf(
+            AetherSniMode.DEFAULT to stringResource(R.string.masque_sni_mode_default),
+            AetherSniMode.AUTO to stringResource(R.string.masque_sni_mode_auto),
+            AetherSniMode.MANUAL to stringResource(R.string.masque_sni_mode_manual),
+            AetherSniMode.CUSTOM to stringResource(R.string.masque_sni_mode_custom),
+        )
+        val modeLabel = modeChoices.firstOrNull { it.first == mode }?.second ?: modeChoices.first().second
+
+        fun persistSelection() {
+            if (editGuid.isEmpty()) return
+            val saved = MmkvManager.decodeServerConfig(editGuid) ?: return
+            saved.aetherMasqueSni = state.aetherMasqueSni.nullIfBlank()
+            saved.aetherMasqueSniMode = state.aetherMasqueSniMode
+            MmkvManager.encodeServerConfig(editGuid, saved)
+        }
+
+        fun summary(result: SniTestResult): String = result.families.joinToString(" · ") { family ->
+            val label = context.getString(
+                if (family.family == AetherIpVersion.V4) R.string.masque_sni_ipv4
+                else R.string.masque_sni_ipv6
+            )
+            val value = if (family.success) "OK ${family.elapsedMs} ms" else family.message
+            "$label: $value"
+        }
+
+        fun applyResult(result: SniTestResult) {
+            status = context.getString(
+                if (result.success) R.string.masque_sni_connected else R.string.masque_sni_failed
+            )
+            ipv4 = result.families.firstOrNull { it.family == AetherIpVersion.V4 }
+            ipv6 = result.families.firstOrNull { it.family == AetherIpVersion.V6 }
+            elapsed = result.elapsedMs
+        }
+
+        fun runTest(label: String, sni: String) {
+            if (busy != null) return
+            val profile = state.toProfileItem(initialConfig)
+            if (!AetherProtocol.fromString(profile.aetherProtocol).overMasque) {
+                status = context.getString(R.string.masque_sni_need_masque)
+                return
+            }
+            if (AetherCoreManager.running() != null) {
+                status = context.getString(R.string.masque_sni_need_off)
+                return
+            }
+            if (!hasGateway) {
+                status = context.getString(R.string.masque_sni_needs_gateway)
+                return
+            }
+            val name = MasqueSniManager.normalize(sni)
+            if (name == null) {
+                status = context.getString(R.string.masque_sni_invalid)
+                return
+            }
+            busy = label
+            stopping = false
+            scanTotal = 0
+            status = null
+            ipv4 = null
+            ipv6 = null
+            elapsed = null
+            log.clear()
+            scope.launch(Dispatchers.IO) {
+                val result = AetherSniTester.test(
+                    context = context,
+                    profile = profile,
+                    sni = name,
+                    onOutput = { line -> LogUtil.d(AppConfig.TAG, "aether sni | $line") },
+                    families = families,
+                )
+                withContext(Dispatchers.Main) {
+                    busy = null
+                    if (stopping) {
+                        stopping = false
+                        // A stopped run has no result of its own; leaving the last good
+                        // one on screen would read as this run's outcome.
+                        ipv4 = null
+                        ipv6 = null
+                        elapsed = null
+                        status = context.getString(R.string.masque_sni_stopped)
+                    } else {
+                        applyResult(result)
+                        if (result.success && mode != AetherSniMode.DEFAULT) {
+                            state.aetherMasqueSni = name
+                            persistSelection()
+                        }
+                    }
+                }
+            }
+        }
+
+        fun runScan() {
+            if (busy != null) return
+            val profile = state.toProfileItem(initialConfig)
+            if (!AetherProtocol.fromString(profile.aetherProtocol).overMasque) {
+                status = context.getString(R.string.masque_sni_need_masque)
+                return
+            }
+            if (AetherCoreManager.running() != null) {
+                status = context.getString(R.string.masque_sni_need_off)
+                return
+            }
+            if (!hasGateway) {
+                status = context.getString(R.string.masque_sni_needs_gateway)
+                return
+            }
+            val candidates = pool
+            if (candidates.isEmpty()) {
+                status = context.getString(R.string.masque_sni_list_empty)
+                return
+            }
+            busy = context.getString(R.string.masque_sni_scan)
+            stopping = false
+            status = null
+            ipv4 = null
+            ipv6 = null
+            elapsed = null
+            log.clear()
+            scanIndex = 0
+            scanTotal = candidates.size
+            scope.launch(Dispatchers.IO) {
+                val winner = AetherSniTester.scan(
+                    context = context,
+                    profile = profile,
+                    snis = candidates,
+                    onOutput = { line -> LogUtil.d(AppConfig.TAG, "aether sni scan | $line") },
+                    families = families,
+                    // The button says Scan all: the user gets every name's result,
+                    // and the first name that passes is the one kept.
+                    stopOnSuccess = false,
+                ) { completed, index, total, sni, result ->
+                    runOnUiThread {
+                        scanIndex = completed
+                        scanTotal = total
+                        log.add("${index + 1}/$total $sni — ${summary(result)}")
+                        if (result.success) applyResult(result)
+                    }
+                }
+                withContext(Dispatchers.Main) {
+                    busy = null
+                    scanTotal = 0
+                    if (stopping) {
+                        // The user stopped the sweep: nothing is written to the profile,
+                        // and whatever was found so far is not applied behind their back.
+                        stopping = false
+                        ipv4 = null
+                        ipv6 = null
+                        elapsed = null
+                        status = context.getString(R.string.masque_sni_stopped)
+                    } else if (winner != null) {
+                        state.aetherMasqueSni = winner.sni
+                        // A scan in Default or Auto is the automatic selection; in Manual
+                        // and Custom it is the user testing and picking a name, so their
+                        // mode stays as they set it.
+                        if (mode == AetherSniMode.AUTO || mode == AetherSniMode.DEFAULT) {
+                            state.aetherMasqueSniMode = AetherSniMode.AUTO.type
+                        }
+                        applyResult(winner)
+                        status = context.getString(R.string.masque_sni_scan_found, winner.sni)
+                        persistSelection()
+                    } else {
+                        status = context.getString(R.string.masque_sni_scan_none)
+                    }
+                }
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    stringResource(R.string.masque_sni_manager),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stringResource(R.string.masque_sni_manual_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+
+                FormDropdownField(
+                    label = stringResource(R.string.masque_sni_mode),
+                    value = modeLabel,
+                    options = modeChoices.map { it.second },
+                    onValueChange = { picked ->
+                        modeChoices.firstOrNull { it.second == picked }?.let { (next, _) ->
+                            state.aetherMasqueSniMode = next.type
+                            if (next == AetherSniMode.MANUAL) {
+                                val current = MasqueSniManager.normalize(state.aetherMasqueSni)
+                                if (current == null || current !in pool) {
+                                    state.aetherMasqueSni = pool.firstOrNull().orEmpty()
+                                }
+                            }
+                        }
+                    },
+                )
+
+                when (mode) {
+                    AetherSniMode.DEFAULT -> Text(
+                        stringResource(R.string.masque_sni_default_note),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    AetherSniMode.AUTO -> Text(
+                        stringResource(R.string.masque_sni_auto_note),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    AetherSniMode.MANUAL -> FormDropdownField(
+                        label = stringResource(R.string.masque_sni_manual_label),
+                        value = state.aetherMasqueSni,
+                        options = (listOf(state.aetherMasqueSni) + pool)
+                            .mapNotNull(MasqueSniManager::normalize)
+                            .distinct(),
+                        onValueChange = { state.aetherMasqueSni = it },
+                    )
+
+                    AetherSniMode.CUSTOM -> {
+                        FormTextField(
+                            label = stringResource(R.string.masque_sni_custom_label),
+                            value = state.aetherMasqueSni,
+                            onValueChange = { state.aetherMasqueSni = it },
+                            placeholder = stringResource(R.string.masque_sni_custom_hint),
+                        )
+                        if (state.aetherMasqueSni.isNotBlank() &&
+                            !MasqueSniManager.isValid(state.aetherMasqueSni)
+                        ) {
+                            Text(
+                                stringResource(R.string.masque_sni_invalid),
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                }
+
+                val testName = if (mode == AetherSniMode.DEFAULT) {
+                    MasqueSniManager.DEFAULT_SNI
+                } else {
+                    state.aetherMasqueSni
+                }
+                val active = testName.ifBlank { "—" }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stringResource(R.string.masque_sni_active, active),
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+
+                Spacer(Modifier.height(8.dp))
+                if (!hasGateway) {
+                    Text(
+                        stringResource(R.string.masque_sni_needs_gateway),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Button(
+                        modifier = Modifier.weight(1f),
+                        enabled = busy == null && hasGateway && testName.isNotBlank(),
+                        onClick = {
+                            runTest(
+                                context.getString(R.string.masque_sni_testing, testName),
+                                testName,
+                            )
+                        },
+                    ) { Text(stringResource(R.string.masque_sni_test), maxLines = 1) }
+                    Spacer(Modifier.width(8.dp))
+                    Button(
+                        modifier = Modifier.weight(1f),
+                        enabled = busy == null && hasGateway,
+                        onClick = { runScan() },
+                    ) { Text(stringResource(R.string.masque_sni_scan), maxLines = 1) }
+                }
+
+                if (busy != null) {
+                    TextButton(onClick = {
+                        stopping = true
+                        AetherSniTester.cancel()
+                    }) {
+                        Text(stringResource(R.string.masque_sni_cancel))
+                    }
+                }
+
+                busy?.let { working ->
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(working, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+
+                status?.let { message ->
+                    val good = ipv4?.success == true || ipv6?.success == true
+                    Text(
+                        message,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (good) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                    )
+                }
+                elapsed?.let {
+                    Text(
+                        stringResource(R.string.masque_sni_elapsed, it),
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                ipv4?.let { SniFamilyRow(it) }
+                ipv6?.let { SniFamilyRow(it) }
+
+                if (scanTotal > 0 && busy != null) {
+                    Text(
+                        stringResource(R.string.masque_sni_scanning, scanIndex, scanTotal),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                if (log.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = MaterialTheme.shapes.small,
+                    ) {
+                        Text(
+                            log.takeLast(6).joinToString("\n"),
+                            modifier = Modifier.padding(10.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(4.dp))
+                TextButton(onClick = {
+                    draft = pool.joinToString("\n")
+                    editingList = true
+                }) { Text(stringResource(R.string.masque_sni_edit_list)) }
+            }
+        }
+
+        if (editingList) {
+            AlertDialog(
+                onDismissRequest = { editingList = false },
+                title = { Text(stringResource(R.string.masque_sni_list_title)) },
+                text = {
+                    Column {
+                        OutlinedTextField(
+                            value = draft,
+                            onValueChange = { draft = it },
+                            modifier = Modifier.fillMaxWidth().height(220.dp),
+                            textStyle = MaterialTheme.typography.bodySmall,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            stringResource(R.string.masque_sni_list_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val clean = MasqueSniManager.saveList(draft.lines())
+                        pool = clean
+                        if (MasqueSniManager.normalize(state.aetherMasqueSni) !in clean) {
+                            state.aetherMasqueSni = clean.firstOrNull().orEmpty()
+                        }
+                        editingList = false
+                    }) { Text(stringResource(R.string.acc_save)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { editingList = false }) {
+                        Text(stringResource(R.string.action_cancel))
+                    }
+                },
+            )
+        }
+    }
+
+    @Composable
+    private fun SniFamilyRow(result: SniFamilyResult) {
+        val label = stringResource(
+            if (result.family == AetherIpVersion.V4) R.string.masque_sni_ipv4
+            else R.string.masque_sni_ipv6
+        )
+        val color = if (result.success) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Text(
+                label,
+                modifier = Modifier.width(48.dp),
+                style = MaterialTheme.typography.labelMedium,
+                color = color,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    (if (result.success) "✓ " else "✗ ") + result.message +
+                        if (result.success) " · ${result.elapsedMs} ms" else "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = color,
+                )
+                result.detail?.takeIf { it.isNotBlank() }?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 2,
+                    )
+                }
             }
         }
     }

@@ -31,8 +31,12 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.draw.clip
@@ -48,6 +52,9 @@ import com.aras.client.AppConfig
 import com.aras.client.R
 import com.aras.client.extension.ltrIsolated
 import com.aras.client.ui.compose.LocalGlassPalette
+import com.aras.client.ui.compose.LocalTvMode
+import com.aras.client.ui.compose.rememberIsTelevision
+import com.aras.client.ui.compose.tvFocusRing
 import com.aras.client.util.Utils
 
 enum class MainDestination(@DrawableRes val iconRes: Int, @StringRes val labelRes: Int) {
@@ -130,6 +137,16 @@ fun MainMenuSheet(
         density = base.density,
         fontScale = base.fontScale.coerceIn(1f, 1.15f)
     )
+    // A sheet lives in its own window; re-detect instead of trusting the local.
+    val isTv = LocalTvMode.current || rememberIsTelevision()
+    val firstTile = remember { FocusRequester() }
+    LaunchedEffect(isTv) {
+        if (!isTv) return@LaunchedEffect
+        // The sheet is still sliding in when it composes; one short beat lets the
+        // first tile exist before the D-pad has anywhere to point.
+        kotlinx.coroutines.delay(220)
+        runCatching { firstTile.requestFocus() }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -142,13 +159,18 @@ fun MainMenuSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        CompositionLocalProvider(LocalDensity provides density) {
+        CompositionLocalProvider(LocalDensity provides density, LocalTvMode provides isTv) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 // Cap the content so the sheet never needs internal scroll
-                // chasing; everything below scrolls inside this column.
-                .heightIn(max = 760.dp)
+                // chasing; everything below scrolls inside this column. On a TV
+                // the cap has to follow the window, since the density rebase
+                // makes the 760.dp phone cap taller than the panel itself.
+                .then(
+                    if (isTv) Modifier.fillMaxHeight(0.86f)
+                    else Modifier.heightIn(max = 760.dp)
+                )
                 .verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, bottom = 20.dp)
         ) {
@@ -184,7 +206,7 @@ fun MainMenuSheet(
             }
             Spacer(Modifier.height(14.dp))
 
-            menuSections().forEach { section ->
+            menuSections().forEachIndexed { sectionIndex, section ->
                 SectionHeader(title = stringResource(section.titleRes).uppercase())
                 Row(
                     modifier = Modifier
@@ -192,14 +214,21 @@ fun MainMenuSheet(
                         .height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    section.items.forEach { item ->
+                    section.items.forEachIndexed { itemIndex, item ->
                         MenuTileCard(
                             iconRes = item.destination.iconRes,
                             title = stringResource(item.destination.labelRes),
                             subtitle = stringResource(item.subtitleRes),
                             modifier = Modifier
                                 .weight(1f)
-                                .fillMaxHeight(),
+                                .fillMaxHeight()
+                                .then(
+                                    if (sectionIndex == 0 && itemIndex == 0) {
+                                        Modifier.focusRequester(firstTile)
+                                    } else {
+                                        Modifier
+                                    }
+                                ),
                             onClick = {
                                 onDismiss()
                                 onNavigate(item.destination)
@@ -282,6 +311,7 @@ private fun MenuTileCard(
         modifier = modifier
             .clip(tileShape)
             .background(tileFill)
+            .tvFocusRing(tileShape, width = 2.dp, focusScale = 1.03f)
             .border(0.7.dp, palette.hairline, tileShape)
             .clickable(onClick = onClick)
             .padding(vertical = 14.dp, horizontal = 8.dp),
@@ -333,12 +363,14 @@ private fun WideActionRow(
 ) {
     val palette = LocalGlassPalette.current
     val fill = if (palette.isDark) Color(0x14FFFFFF) else Color(0xF2FFFFFF)
+    val rowShape = RoundedCornerShape(14.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(rowShape)
             .background(fill)
-            .border(0.7.dp, palette.hairline, RoundedCornerShape(14.dp))
+            .tvFocusRing(rowShape, width = 2.dp)
+            .border(0.7.dp, palette.hairline, rowShape)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -370,11 +402,13 @@ private fun ContactChip(
 ) {
     val palette = LocalGlassPalette.current
     val chipFill = if (palette.isDark) Color(0x14FFFFFF) else Color(0xF2FFFFFF)
+    val chipShape = RoundedCornerShape(14.dp)
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(chipShape)
             .background(chipFill)
-            .border(0.7.dp, palette.hairline, RoundedCornerShape(14.dp))
+            .tvFocusRing(chipShape, width = 2.dp)
+            .border(0.7.dp, palette.hairline, chipShape)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

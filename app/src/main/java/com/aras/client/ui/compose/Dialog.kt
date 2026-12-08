@@ -9,12 +9,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -29,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -39,6 +42,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.aras.client.R
+
+/** A dialog button that a D-pad can see: taller and ringed on TV, untouched elsewhere. */
+@Composable
+private fun Modifier.tvDialogButton(): Modifier = this
+    .heightIn(min = if (LocalTvMode.current) 48.dp else 0.dp)
+    .tvFocusRing(RoundedCornerShape(20.dp), width = 2.dp)
 
 @Composable
 fun ConfirmDialog(
@@ -65,7 +74,9 @@ fun ConfirmDialog(
         confirmButton = {
             TextButton(
                 onClick = { onConfirm(); onDismiss() },
-                modifier = Modifier.focusRequester(confirmFocusRequester)
+                modifier = Modifier
+                    .focusRequester(confirmFocusRequester)
+                    .tvDialogButton()
             ) {
                 confirmIcon?.invoke()
                 if (confirmIcon != null) Spacer(Modifier.width(8.dp))
@@ -76,7 +87,9 @@ fun ConfirmDialog(
             {
                 TextButton(
                     onClick = onDismiss,
-                    modifier = Modifier.focusRequester(dismissFocusRequester)
+                    modifier = Modifier
+                        .focusRequester(dismissFocusRequester)
+                        .tvDialogButton()
                 ) {
                     Text(text)
                 }
@@ -155,10 +168,10 @@ fun InputDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onConfirm) { Text(confirmText) }
+            TextButton(onClick = onConfirm, modifier = Modifier.tvDialogButton()) { Text(confirmText) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(dismissText) }
+            TextButton(onClick = onDismiss, modifier = Modifier.tvDialogButton()) { Text(dismissText) }
         },
         containerColor = MaterialTheme.colorScheme.surface
     )
@@ -182,7 +195,9 @@ fun QRCodeDialog(
             )
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
+            TextButton(onClick = onDismiss, modifier = Modifier.tvDialogButton()) {
+                Text(stringResource(R.string.action_close))
+            }
         },
         containerColor = MaterialTheme.colorScheme.surface
     )
@@ -203,6 +218,7 @@ fun <T> SelectListDialog(
     selectedOption: T? = null,
     showRadio: Boolean = false
 ) {
+    val rowShape = RoundedCornerShape(10.dp)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = title?.let { { Text(it) } },
@@ -213,6 +229,8 @@ fun <T> SelectListDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(rowShape)
+                            .tvFocusRing(rowShape, width = 2.dp)
                             .then(
                                 if (showRadio) Modifier.selectable(
                                     selected = isSelected,
@@ -220,6 +238,7 @@ fun <T> SelectListDialog(
                                     role = Role.RadioButton
                                 ) else Modifier.clickable { onSelected(option) }
                             )
+                            .heightIn(min = if (LocalTvMode.current) 48.dp else 0.dp)
                             .padding(vertical = 12.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -241,7 +260,7 @@ fun <T> SelectListDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, modifier = Modifier.tvDialogButton()) {
                 Text(stringResource(R.string.action_cancel))
             }
         },

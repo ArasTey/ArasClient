@@ -26,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -38,6 +39,7 @@ import com.aras.client.dto.entities.ProfileItem
 import com.aras.client.R
 import com.aras.client.handler.MmkvManager
 import com.aras.client.ui.compose.LocalAppSnackbar
+import com.aras.client.ui.compose.LocalTvMode
 import com.aras.client.ui.compose.QRCodeDialog
 import com.aras.client.ui.compose.ToastType
 import com.aras.client.ui.subscription.SubEditActivity
@@ -104,6 +106,17 @@ fun MainScreen(
         initialPage = 0,
         pageCount = { groups.size.coerceAtLeast(1) }
     )
+
+    // On a TV nothing on screen is touchable, so the remote needs a first focus
+    // target the moment the list is ready. The connect button is the one action
+    // a viewer opens the app for; D-pad up reaches the list from there.
+    val isTv = LocalTvMode.current
+    val connectFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(isTv, isLoading, groups.size) {
+        if (isTv && !isLoading && groups.isNotEmpty()) {
+            runCatching { connectFocusRequester.requestFocus() }
+        }
+    }
 
     val lazyListStates = remember { mutableStateMapOf<String, LazyListState>() }
     val lazyGridStates = remember { mutableStateMapOf<String, LazyGridState>() }
@@ -244,6 +257,7 @@ fun MainScreen(
                         isRunning = isRunning,
                         isConnecting = isConnecting,
                         showSmartConnect = uiState.showSmartConnect,
+                        connectFocusRequester = if (isTv) connectFocusRequester else null,
                         onAction = onAction
                     )
                 }
@@ -287,7 +301,10 @@ fun MainScreen(
                         state = pagerState,
                         modifier = Modifier.fillMaxSize(),
                         userScrollEnabled = true,
-                        beyondViewportPageCount = 1,
+                        // On a TV the neighbouring page must not be composed: its
+                        // cards stay in the focus graph, so the D-pad can land on a
+                        // server that is scrolled off-screen and looks like a dead press.
+                        beyondViewportPageCount = if (isTv) 0 else 1,
                         key = { page -> groups.getOrNull(page)?.id ?: "group-page-$page" }
                     ) { page ->
                         val group = groups.getOrNull(page) ?: return@HorizontalPager

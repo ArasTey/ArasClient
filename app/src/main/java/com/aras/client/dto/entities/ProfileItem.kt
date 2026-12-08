@@ -117,6 +117,8 @@ data class ProfileItem(
     var aetherApiHost: String? = null,
     /** The server name the MASQUE handshakes put in their ClientHello (aether 2.3). */
     var aetherMasqueSni: String? = null,
+    /** How the MASQUE SNI is chosen: default, auto, manual or custom. */
+    var aetherMasqueSniMode: String? = null,
     var aetherDns: String? = null,
     var aetherExitLoc: String? = null,
     var aetherListenPort: String? = null,

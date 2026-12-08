@@ -19,6 +19,33 @@ class TProxyService(
     private val restartCallback: () -> Unit
 ) : Tun2SocksControl {
     companion object {
+        /**
+         * Loading happens on the first start/stop call, not in a class initializer:
+         * an initializer failure (UnsatisfiedLinkError on an ABI whose binary the
+         * linker rejects) is an Error that the caller could not catch, and it took
+         * down the whole daemon with the VPN interface already established.
+         */
+        @Volatile
+        private var nativeLoaded = false
+
+        @Volatile
+        private var loadFailure: Throwable? = null
+
+        @Synchronized
+        private fun ensureNativeLoaded(): Boolean {
+            if (nativeLoaded) return true
+            loadFailure?.let { return false }
+            return try {
+                System.loadLibrary("hev-socks5-tunnel")
+                nativeLoaded = true
+                true
+            } catch (t: Throwable) {
+                loadFailure = t
+                LogUtil.e(AppConfig.TAG, "hev-socks5-tunnel could not be loaded", t)
+                false
+            }
+        }
+
         @JvmStatic
         @Suppress("FunctionName")
         private external fun TProxyStartService(configPath: String, fd: Int): Boolean
@@ -34,30 +61,38 @@ class TProxyService(
         @JvmStatic
         @Suppress("FunctionName")
         private external fun TProxyGetStats(): LongArray?
-
-        init {
-            System.loadLibrary("hev-socks5-tunnel")
-        }
     }
 
     /**
      * Starts the tun2socks process with the appropriate parameters.
+     *
+     * @return true only when the native tunnel accepted the config and the VPN fd; a
+     * missing/incompatible native library or a native refusal is a real start failure.
      */
-    override fun startTun2Socks() {
-//        LogUtil.i(AppConfig.TAG, "Starting HevSocks5Tunnel via JNI")
+    override fun startTun2Socks(): Boolean {
+        if (!ensureNativeLoaded()) {
+            LogUtil.e(
+                AppConfig.TAG,
+                "hev-socks5-tunnel is unavailable on this device: ${loadFailure?.message}",
+            )
+            return false
+        }
 
         val configContent = buildConfig()
         val configFile = File(context.filesDir, "hev-socks5-tunnel.yaml").apply {
             writeText(configContent)
         }
-//        LogUtil.i(AppConfig.TAG, "Config file created: ${configFile.absolutePath}")
         LogUtil.d(AppConfig.TAG, "HevSocks5Tunnel Config content:\n$configContent")
 
-        try {
-//            LogUtil.i(AppConfig.TAG, "TProxyStartService...")
-            TProxyStartService(configFile.absolutePath, vpnInterface.fd)
-        } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "HevSocks5Tunnel exception: ${e.message}")
+        return try {
+            val started = TProxyStartService(configFile.absolutePath, vpnInterface.fd)
+            if (!started) {
+                LogUtil.e(AppConfig.TAG, "hev-socks5-tunnel refused to start")
+            }
+            started
+        } catch (t: Throwable) {
+            LogUtil.e(AppConfig.TAG, "HevSocks5Tunnel exception: ${t.message}", t)
+            false
         }
     }
 
@@ -105,6 +140,9 @@ class TProxyService(
      * Stops the tun2socks process
      */
     override fun stopTun2Socks() {
+        // Stop runs during teardown too, when the library may never have loaded.
+        // Nothing native exists in that case, so there is nothing to stop.
+        if (!ensureNativeLoaded()) return
         try {
             LogUtil.i(AppConfig.TAG, "TProxyStopService...")
             TProxyStopService()

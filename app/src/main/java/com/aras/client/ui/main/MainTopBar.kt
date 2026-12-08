@@ -34,6 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import com.aras.client.ui.compose.LocalTvMode
+import com.aras.client.ui.compose.tvFocusRing
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -117,6 +119,7 @@ fun MainTopBar(
 
     val palette = LocalGlassPalette.current
     val ink = MaterialTheme.colorScheme.onSurface
+    val isTv = LocalTvMode.current
 
     Column(
         Modifier
@@ -127,7 +130,7 @@ fun MainTopBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
+                    .height(if (isTv) 60.dp else 50.dp)
                     .padding(start = 10.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -153,7 +156,7 @@ fun MainTopBar(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
+                        .height(if (isTv) 60.dp else 50.dp)
                         .padding(start = 10.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -240,8 +243,9 @@ private fun TopBarGlyph(
 ) {
     Box(
         modifier = modifier
-            .size(36.dp)
+            .size(if (LocalTvMode.current) 48.dp else 36.dp)
             .clip(CircleShape)
+            .tvFocusRing(CircleShape, width = 2.5.dp, focusScale = 1.08f)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -249,7 +253,9 @@ private fun TopBarGlyph(
             painter = painterResource(iconRes),
             contentDescription = contentDescription,
             tint = tint,
-            modifier = Modifier.size(glyphSize)
+            modifier = Modifier.size(
+                if (LocalTvMode.current) glyphSize + 4.dp else glyphSize
+            )
         )
     }
 }

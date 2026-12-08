@@ -624,6 +624,11 @@ object CoreServiceManager {
                     // nothing to do
                 }
 
+                AppConfig.MSG_STATE_PROBE -> {
+                    // Answering the ordered probe is the proof that this process lives.
+                    if (isOrderedBroadcast) resultCode = Activity.RESULT_OK
+                }
+
                 AppConfig.MSG_STATE_STOP -> {
                     LogUtil.i(AppConfig.TAG, "StartCore-Manager: Stop service")
                     stopDuringStart = true

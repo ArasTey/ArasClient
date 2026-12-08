@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -81,10 +82,12 @@ import com.aras.client.handler.MmkvManager
 import com.aras.client.ui.compose.CardCornerRadius
 import com.aras.client.ui.compose.FlagIcon
 import com.aras.client.ui.compose.LocalGlassPalette
+import com.aras.client.ui.compose.LocalTvMode
 import com.aras.client.ui.compose.ReorderableGridItem
 import com.aras.client.ui.compose.ReorderableListItem
 import com.aras.client.ui.compose.glassSelectionRing
 import com.aras.client.ui.compose.smartPingColor
+import com.aras.client.ui.compose.tvFocusRing
 import com.aras.client.ui.compose.verticalScrollbar
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyGridState
@@ -134,9 +137,12 @@ fun GroupPagerPage(
     }
     val servers by serverFlow.collectAsStateWithLifecycle()
     val uiState by mainViewModel.uiState.collectAsStateWithLifecycle()
+    // A remote cannot press-and-hold a card to drag it; reordering stays a
+    // touch gesture and the TV shows the list in its saved order instead.
     val canReorder = groupId.isNotEmpty() &&
             !FreeSubManager.isFreeSubId(groupId) &&
-            searchQuery.isEmpty()
+            searchQuery.isEmpty() &&
+            !LocalTvMode.current
     Column {
         SubscriptionInfoBar(
             groupId = groupId,
@@ -499,9 +505,12 @@ private fun ServerItemColumn(
 @Composable
 private fun CompactServerCard(content: @Composable () -> Unit) {
     val density = LocalDensity.current
+    // The 0.85 squeeze buys a denser phone list; on a TV it just makes a card
+    // that is already across the room smaller, so TV keeps the full size.
+    val scale = if (LocalTvMode.current) 1f else 0.85f
     CompositionLocalProvider(
         LocalDensity provides Density(
-            density = density.density * 0.85f,
+            density = density.density * scale,
             fontScale = density.fontScale
         ),
         content = content
@@ -530,6 +539,105 @@ fun ServerListItem(
     countryIso: String? = null,
     isTesting: Boolean = false
 ) {
+    // On a TV the inline glyphs sit inside the card's own focus target, so
+    // directional search can never reach them. The card stands alone and a
+    // sibling ⋮ opens the same share/edit/delete menu.
+    if (LocalTvMode.current) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ServerCardRow(
+                remarks = remarks,
+                statistics = statistics,
+                typeDescription = typeDescription,
+                configTypeName = configTypeName,
+                testDelayMillis = testDelayMillis,
+                isSelected = isSelected,
+                subscriptionRemarks = subscriptionRemarks,
+                doubleColumnDisplay = doubleColumnDisplay,
+                onClick = onClick,
+                onEdit = onEdit,
+                onShare = onShare,
+                onRemove = onRemove,
+                onMore = onMore,
+                onTest = onTest,
+                modifier = modifier.weight(1f),
+                dragModifier = dragModifier,
+                isProtected = isProtected,
+                countryIso = countryIso,
+                isTesting = isTesting,
+                showInlineActions = false
+            )
+            Spacer(Modifier.width(6.dp))
+            TvServerActionsButton(onClick = onMore)
+        }
+        return
+    }
+    ServerCardRow(
+        remarks = remarks,
+        statistics = statistics,
+        typeDescription = typeDescription,
+        configTypeName = configTypeName,
+        testDelayMillis = testDelayMillis,
+        isSelected = isSelected,
+        subscriptionRemarks = subscriptionRemarks,
+        doubleColumnDisplay = doubleColumnDisplay,
+        onClick = onClick,
+        onEdit = onEdit,
+        onShare = onShare,
+        onRemove = onRemove,
+        onMore = onMore,
+        onTest = onTest,
+        modifier = modifier,
+        dragModifier = dragModifier,
+        isProtected = isProtected,
+        countryIso = countryIso,
+        isTesting = isTesting,
+        showInlineActions = true
+    )
+}
+
+@Composable
+private fun TvServerActionsButton(onClick: () -> Unit) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .tvFocusRing(CircleShape, width = 2.5.dp, focusScale = 1.08f)
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_more_vert_24dp),
+            contentDescription = stringResource(R.string.acc_more),
+            modifier = Modifier.size(26.dp)
+        )
+    }
+}
+
+@Composable
+private fun ServerCardRow(
+    remarks: String,
+    statistics: String,
+    typeDescription: String,
+    configTypeName: String,
+    testDelayMillis: Long,
+    isSelected: Boolean,
+    subscriptionRemarks: String,
+    doubleColumnDisplay: Boolean,
+    onClick: () -> Unit,
+    onEdit: () -> Unit,
+    onShare: () -> Unit,
+    onRemove: () -> Unit,
+    onMore: () -> Unit,
+    onTest: () -> Unit,
+    modifier: Modifier = Modifier,
+    dragModifier: Modifier = Modifier,
+    isProtected: Boolean = false,
+    countryIso: String? = null,
+    isTesting: Boolean = false,
+    showInlineActions: Boolean = true
+) {
     val showDelayChips = remember {
         MmkvManager.decodeSettingsBool(AppConfig.PREF_SHOW_DELAY_CHIPS, true)
     }
@@ -544,6 +652,7 @@ fun ServerListItem(
         null
     }
     val palette = LocalGlassPalette.current
+    val isTv = LocalTvMode.current
     val cardShape = RoundedCornerShape(CardCornerRadius)
     val cardBrush = if (isSelected) {
         SolidColor(palette.selectedTop)
@@ -579,6 +688,7 @@ fun ServerListItem(
             }
             .clip(cardShape)
             .background(cardBrush)
+            .tvFocusRing(cardShape, width = 2.5.dp, focusScale = 1.01f)
             .clickable(onClick = onClick)
             .then(dragModifier)
             // Both columns of the narrow card are stretched to the taller one, so the
@@ -698,73 +808,77 @@ fun ServerListItem(
 
         Spacer(Modifier.size(4.dp))
 
-        // Actions
-        Column(
-            horizontalAlignment = Alignment.End,
-            modifier = if (doubleColumnDisplay) Modifier.fillMaxHeight() else Modifier
-        ) {
-            Row {
-                if (doubleColumnDisplay) {
-                    // Nudge the ⋮ a little above the title line so it clears the
-                    // top edge of the narrow card; the gauge already rides lower
-                    // onto the chip baseline, and this keeps the two balanced.
-                    Box(modifier = Modifier.offset(y = (-4).dp)) {
-                        CircularActionIcon(R.drawable.ic_more_vert_24dp, stringResource(R.string.acc_more), onMore)
-                    }
-                } else {
-                    if (!isProtected) {
-                        CircularActionIcon(R.drawable.ic_share_24dp, stringResource(R.string.title_configuration_share), onShare)
-                        CircularActionIcon(R.drawable.ic_edit_24dp, stringResource(R.string.acc_edit), onEdit)
-                    }
-                    CircularActionIcon(R.drawable.ic_delete_24dp, stringResource(R.string.acc_delete), onRemove)
-                }
-            }
-            if (doubleColumnDisplay) {
-                // The right edge is one column: ⋮ on the title line, gauge on the
-                // chip line, and the flag dropped into the lower-middle. The 2:1
-                // split matches the reference, where the gap above the flag is
-                // larger than the one below it, so all three share the edge with
-                // even breathing room instead of the flag crowding the gauge.
-                Spacer(Modifier.weight(2f))
-                // The flag slot is always 13.dp tall so a card's height never changes
-                // when its country resolves; that reflow is what made the two-column
-                // rows jump during a ping and the connected card read taller than its
-                // neighbours. 7.dp end padding + 17.dp width keeps the flag's centre on
-                // the ⋮/gauge vertical line, so the three read as one column.
-                Box(modifier = Modifier.height(13.dp)) {
-                    if (countryIso != null) {
-                        FlagIcon(iso = countryIso, modifier = Modifier.padding(end = 7.dp), width = 17.dp, height = 13.dp)
-                    }
-                }
-                Spacer(Modifier.weight(1f))
-            }
-            // Single-server test button: it pulses only while this card's own round
-            // runs, so a press clearly did something. The narrow card keeps the same
-            // 32.dp box as the ⋮ so the two glyphs share one vertical line, but draws
-            // a bigger gauge glyph nudged down onto the chip baseline.
-            val gaugeGlyph = if (doubleColumnDisplay) 24.dp else 18.dp
-            val gaugeShift = if (doubleColumnDisplay) 4.dp else 0.dp
-            IconButton(
-                onClick = onTest,
-                modifier = Modifier
-                    .size(32.dp)
-                    .offset(y = gaugeShift)
-                    .clip(CircleShape)
+        if (showInlineActions) {
+            // Actions
+            Column(
+                horizontalAlignment = Alignment.End,
+                modifier = if (doubleColumnDisplay) Modifier.fillMaxHeight() else Modifier
             ) {
-                if (pinging) {
-                    PingingDots(
-                        color = palette.amber,
-                        contentDescription = stringResource(R.string.connection_test_testing)
-                    )
-                } else {
-                    Icon(
-                        painterResource(R.drawable.ic_speedtest_24dp),
-                        contentDescription = stringResource(R.string.title_test_single),
-                        modifier = Modifier.size(gaugeGlyph),
-                        // The same warm accent the subscription bar's speed-test icon
-                        // carries, so the two are recognised as one action.
-                        tint = palette.amber
-                    )
+                Row {
+                    if (doubleColumnDisplay) {
+                        // Nudge the ⋮ a little above the title line so it clears the
+                        // top edge of the narrow card; the gauge already rides lower
+                        // onto the chip baseline, and this keeps the two balanced.
+                        Box(modifier = Modifier.offset(y = (-4).dp)) {
+                            CircularActionIcon(R.drawable.ic_more_vert_24dp, stringResource(R.string.acc_more), onMore)
+                        }
+                    } else {
+                        if (!isProtected) {
+                            CircularActionIcon(R.drawable.ic_share_24dp, stringResource(R.string.title_configuration_share), onShare)
+                            CircularActionIcon(R.drawable.ic_edit_24dp, stringResource(R.string.acc_edit), onEdit)
+                        }
+                        CircularActionIcon(R.drawable.ic_delete_24dp, stringResource(R.string.acc_delete), onRemove)
+                    }
+                }
+                if (doubleColumnDisplay) {
+                    // The right edge is one column: ⋮ on the title line, gauge on the
+                    // chip line, and the flag dropped into the lower-middle. The 2:1
+                    // split matches the reference, where the gap above the flag is
+                    // larger than the one below it, so all three share the edge with
+                    // even breathing room instead of the flag crowding the gauge.
+                    Spacer(Modifier.weight(2f))
+                    // The flag slot is always 13.dp tall so a card's height never changes
+                    // when its country resolves; that reflow is what made the two-column
+                    // rows jump during a ping and the connected card read taller than its
+                    // neighbours. 7.dp end padding + 17.dp width keeps the flag's centre on
+                    // the ⋮/gauge vertical line, so the three read as one column.
+                    Box(modifier = Modifier.height(13.dp)) {
+                        if (countryIso != null) {
+                            FlagIcon(iso = countryIso, modifier = Modifier.padding(end = 7.dp), width = 17.dp, height = 13.dp)
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                }
+                // Single-server test button: it pulses only while this card's own round
+                // runs, so a press clearly did something. The narrow card keeps the same
+                // 32.dp box as the ⋮ so the two glyphs share one vertical line, but draws
+                // a bigger gauge glyph nudged down onto the chip baseline.
+                val gaugeGlyph = if (doubleColumnDisplay) 24.dp else 18.dp
+                val gaugeShift = if (doubleColumnDisplay) 4.dp else 0.dp
+                val actionSize = if (isTv) 48.dp else 32.dp
+                IconButton(
+                    onClick = onTest,
+                    modifier = Modifier
+                        .size(actionSize)
+                        .offset(y = gaugeShift)
+                        .clip(CircleShape)
+                        .tvFocusRing(CircleShape, width = 2.5.dp, focusScale = 1.08f)
+                ) {
+                    if (pinging) {
+                        PingingDots(
+                            color = palette.amber,
+                            contentDescription = stringResource(R.string.connection_test_testing)
+                        )
+                    } else {
+                        Icon(
+                            painterResource(R.drawable.ic_speedtest_24dp),
+                            contentDescription = stringResource(R.string.title_test_single),
+                            modifier = Modifier.size(if (isTv) gaugeGlyph + 4.dp else gaugeGlyph),
+                            // The same warm accent the subscription bar's speed-test icon
+                            // carries, so the two are recognised as one action.
+                            tint = palette.amber
+                        )
+                    }
                 }
             }
         }
@@ -810,16 +924,18 @@ private fun CircularActionIcon(
     onClick: () -> Unit,
     tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
+    val isTv = LocalTvMode.current
     IconButton(
         onClick = onClick,
         modifier = Modifier
-            .size(32.dp)
+            .size(if (isTv) 48.dp else 32.dp)
             .clip(CircleShape)
+            .tvFocusRing(CircleShape, width = 2.5.dp, focusScale = 1.08f)
     ) {
         Icon(
             painterResource(drawableRes),
             contentDescription = contentDesc,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(if (isTv) 24.dp else 18.dp),
             tint = tint
         )
     }

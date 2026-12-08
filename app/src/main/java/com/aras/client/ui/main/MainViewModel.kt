@@ -1,6 +1,7 @@
 package com.aras.client.ui.main
 
 import android.app.Application
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -47,6 +48,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -119,6 +121,9 @@ class MainViewModel(
     // ---------- Connecting state ----------
     private var connectTimeoutJob: Job? = null
 
+    /** When the current start was requested, for the daemon-stall watchdog. */
+    private var connectRequestedAt = 0L
+
     /**
      * A stop was asked for while the start was still in flight but the daemon had not
      * created its service yet, so the broadcast went nowhere. If the session comes up
@@ -130,6 +135,7 @@ class MainViewModel(
     fun onConnectRequested() {
         connectTimeoutJob?.cancel()
         cancelRequested = false
+        connectRequestedAt = SystemClock.elapsedRealtime()
         _uiState.update { it.copy(isConnecting = true) }
         // Safety net only: success, failure and an explicit stop all clear the flag long
         // before this fires. It covers a broadcast that never arrives at all.
@@ -192,12 +198,62 @@ class MainViewModel(
     init {
         collectServiceEvents()
         setupGroupTab()
+        startDaemonWatchdog()
     }
 
     private fun collectServiceEvents() {
         viewModelScope.launch {
             dataSource.mainServiceEvent.collect { event ->
                 handleServiceEvent(event)
+            }
+        }
+    }
+
+    /**
+     * The daemon runs in its own process. If it dies while the UI is connecting (or
+     * connected), no success/failure broadcast can ever arrive, so the optimistic
+     * "connecting" state would spin until the long backstop timeout. This watchdog
+     * probes the daemon and ends the state as soon as it stops answering.
+     */
+    private fun startDaemonWatchdog() {
+        viewModelScope.launch {
+            var consecutiveMisses = 0
+            while (isActive) {
+                delay(DAEMON_WATCHDOG_INTERVAL_MS)
+                val state = _uiState.value
+                if (!state.isConnecting && !state.isRunning) {
+                    consecutiveMisses = 0
+                    continue
+                }
+
+                if (!dataSource.isDaemonReachable()) {
+                    // One miss can be a busy main thread on a slow device; two in a row
+                    // mean the daemon process is gone and no broadcast can arrive.
+                    consecutiveMisses++
+                    if (consecutiveMisses < DAEMON_MISS_THRESHOLD) continue
+                    val current = _uiState.value
+                    if (!current.isConnecting && !current.isRunning) continue
+                    LogUtil.w(AppConfig.TAG, "Daemon is unreachable; clearing the connection state")
+                    if (current.isConnecting) {
+                        dataSource.sendMsg2Service(AppConfig.MSG_STATE_STOP, "")
+                    }
+                    toastError(R.string.toast_service_unreachable)
+                    updateRunningState(false)
+                    consecutiveMisses = 0
+                    continue
+                }
+                consecutiveMisses = 0
+
+                // Alive but still reporting nothing: stop waiting, and ask it to end
+                // the half-open session rather than leaving the VPN interface up.
+                if (state.isConnecting &&
+                    SystemClock.elapsedRealtime() - connectRequestedAt > CONNECT_STALL_TIMEOUT_MS
+                ) {
+                    LogUtil.w(AppConfig.TAG, "Daemon never reported the start result; giving up")
+                    dataSource.sendMsg2Service(AppConfig.MSG_STATE_STOP, "")
+                    toastError(R.string.toast_service_unreachable)
+                    updateRunningState(false)
+                }
             }
         }
     }
@@ -1444,8 +1500,11 @@ class MainViewModel(
             com.aras.client.util.ConnectionStatsManager.onSessionStopped()
         }
         val connectionChanged = uiState.value.isRunning != running
+        // A "not running" word must also clear a start that is still shown as pending,
+        // even when isRunning was already false and nothing else changed.
+        val connectingChanged = uiState.value.isConnecting
         // Registration/state snapshots must not replay guidance or replace a ping result.
-        if (!connectionChanged && !clearTestingText) return
+        if (!connectionChanged && !connectingChanged && !clearTestingText) return
         // Any definitive word from the daemon ends the connecting indicator, including a
         // start failure where isRunning was already false.
         connectTimeoutJob?.cancel()
@@ -1504,3 +1563,12 @@ class MainViewModel(
  * (success, failure, stop) clear the indicator long before this.
  */
 private const val CONNECT_INDICATOR_TIMEOUT_MS = 180_000L
+
+/** How often the UI checks that the daemon process still answers. */
+private const val DAEMON_WATCHDOG_INTERVAL_MS = 15_000L
+
+/** Consecutive unanswered probes before the UI treats the daemon as gone. */
+private const val DAEMON_MISS_THRESHOLD = 2
+
+/** A live daemon that never reports the start result by this point is stuck. */
+private const val CONNECT_STALL_TIMEOUT_MS = 120_000L

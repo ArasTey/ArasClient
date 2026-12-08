@@ -61,7 +61,7 @@ env:
   # if a ref here does not exist upstream — that is the most common way a release
   # pipeline dies late: a pin merged ahead of the tag it points at.
   XRAY_CORE_REPO: ArasTey/xray-core
-  XRAY_CORE_REF: aras-core-26.11.21
+  XRAY_CORE_REF: aras-core-26.12.1
   BINDINGS_REPO: ArasTey/AndroidLibXrayLite
   BINDINGS_REF: 33f200abc13762b5c79a11597f2273fdef1d21e7
   # --- toolchain ----------------------------------------------------------------------------
@@ -71,8 +71,8 @@ env:
   SDK_TOOLS_ZIP: commandlinetools-linux-11076708_latest.zip
   CORE_ANDROID_API: "24"
   # --- routing --------------------------------------------------------------------------------
-  GEOIP_URL: https://github.com/Chocolate4U/Iran-v2ray-rules/releases/latest/download/geoip.dat
-  GEOSITE_URL: https://github.com/Chocolate4U/Iran-v2ray-rules/releases/latest/download/geosite.dat
+  GEOIP_URL: https://github.com/FDeghy/Iran-v2ray-rules/releases/latest/download/geoip.dat
+  GEOSITE_URL: https://github.com/FDeghy/Iran-v2ray-rules/releases/latest/download/geosite.dat
   RELEASE_DIR: release-assets
   LOG_DIR: ci-logs
 
@@ -356,6 +356,49 @@ jobs:
           REQUIRED_CLASS = b"com/aras/client/TProxyService"
           STALE_PACKAGES = [b"com/v2ray/ang"]
 
+          # 32-bit ARM: __thread in the tunnel's hev-task-system used to emit
+          # R_ARM_TLS_DTPMOD32 (17). Older Bionic linkers answer dlopen with
+          # "unknown reloc type 17"; the daemon then died with the VPN interface
+          # already up — a tunnel that never connects behind a spinner that never
+          # stops. hev is built with -femulated-tls to remove them, so a binary
+          # that has them again must not ship.
+          ARM_TLS_RELOCS = {
+              17: "R_ARM_TLS_DTPMOD32",
+              18: "R_ARM_TLS_DTPOFF32",
+              19: "R_ARM_TLS_TPOFF32",
+          }
+
+          def arm_tls_relocations(data):
+              """TLS relocation names in an ELF32 little-endian ARM object."""
+              if len(data) < 52 or data[4] != 1 or data[5] != 1:
+                  return set()
+              if struct.unpack_from("<H", data, 18)[0] != 40:
+                  return set()
+              shoff = struct.unpack_from("<I", data, 0x20)[0]
+              shentsize, shnum = struct.unpack_from("<HH", data, 0x2E)
+              found = set()
+              if shentsize < 40:
+                  return found
+              for index in range(shnum):
+                  header = shoff + index * shentsize
+                  if header + 40 > len(data):
+                      break
+                  sh_type = struct.unpack_from("<I", data, header + 4)[0]
+                  if sh_type not in (4, 9):  # SHT_RELA, SHT_REL
+                      continue
+                  sh_offset = struct.unpack_from("<I", data, header + 16)[0]
+                  sh_size = struct.unpack_from("<I", data, header + 20)[0]
+                  entry = 12 if sh_type == 4 else 8
+                  if sh_size < entry:
+                      continue
+                  for cursor in range(0, sh_size - entry + 1, entry):
+                      if sh_offset + cursor + entry > len(data):
+                          break
+                      r_type = struct.unpack_from("<I", data, sh_offset + cursor + 4)[0] & 0xFF
+                      if r_type in ARM_TLS_RELOCS:
+                          found.add(ARM_TLS_RELOCS[r_type])
+              return found
+
           problems = []
           rows = []
           for abi, (want_class, want_machine) in EXPECT.items():
@@ -392,6 +435,13 @@ jobs:
                       if stale in data:
                           problems.append(
                               f"{abi}/{name}: contains the retired package {stale.decode()}")
+                  if abi == "armeabi-v7a":
+                      tls = arm_tls_relocations(data)
+                      if tls:
+                          problems.append(
+                              f"{abi}/{name}: carries {', '.join(sorted(tls))}; rebuild hev "
+                              "with -femulated-tls, or old 32-bit Android answers dlopen with "
+                              "'unknown reloc type 17' and the tunnel never starts")
                   rows.append((abi, name, len(data), NAMES.get(machine, str(machine)), e_type))
 
           for aar in ("app/libs/arasc-crypto.aar",):

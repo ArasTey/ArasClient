@@ -70,6 +70,39 @@ class AetherFmtTest {
     }
 
     @Test
+    fun `carries the masque sni and its mode`() {
+        val link = "aether://198.51.100.7:443?protocol=masque&scan=verified&ip=v4" +
+            "&masque_sni_mode=manual&masque_sni=chatgpt.com#warp"
+        val config = AetherFmt.parse(link)
+        assertNotNull(config)
+        assertEquals("manual", config!!.aetherMasqueSniMode)
+        assertEquals("chatgpt.com", config.aetherMasqueSni)
+
+        val again = AetherFmt.parse(SCHEME + AetherFmt.toUri(config))
+        assertNotNull(again)
+        assertEquals("manual", again!!.aetherMasqueSniMode)
+        assertEquals("chatgpt.com", again.aetherMasqueSni)
+
+        // A link written before the mode existed keeps its name as a manual choice.
+        val old = AetherFmt.parse("aether://198.51.100.7:443?protocol=masque&masque_sni=grok.com")
+        assertEquals("manual", old!!.aetherMasqueSniMode)
+        assertEquals("grok.com", old.aetherMasqueSni)
+
+        // Default writes no name and no mode at all.
+        val plain = AetherFmt.parse("aether://198.51.100.7:443?protocol=masque")
+        assertEquals("default", plain!!.aetherMasqueSniMode)
+        assertTrue("masque_sni" !in AetherFmt.toUri(plain))
+
+        // A mode the app does not know is the core's own name, and a name carried
+        // beside it is not one the profile sends, so neither is written back.
+        val bogus = AetherFmt.parse(
+            "aether://198.51.100.7:443?protocol=masque&masque_sni_mode=bogus&masque_sni=grok.com"
+        )
+        assertEquals("default", bogus!!.aetherMasqueSniMode)
+        assertTrue("masque_sni" !in AetherFmt.toUri(bogus))
+    }
+
+    @Test
     fun `round-trips a masque link with fragmentation and ech`() {
         // The endpoint must be an IP literal: the core scans addresses, so a hostname
         // is not something this format can carry.

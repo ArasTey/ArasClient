@@ -62,6 +62,8 @@ interface MainDataSource : Closeable {
     fun share2Clipboard(guid: String): Boolean
 
     fun sendMsg2Service(msgId: Int, content: String)
+    /** Ordered liveness probe: true while the daemon process answers. */
+    suspend fun isDaemonReachable(): Boolean
     fun sendMsg2TestService(msg: TestServiceMessage)
     fun cancelAllPing()
     fun testCurrentServerRealPing()

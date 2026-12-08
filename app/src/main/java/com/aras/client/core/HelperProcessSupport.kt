@@ -4,6 +4,9 @@ import android.content.Context
 import com.aras.client.AppConfig
 import com.aras.client.core.aether.AetherCore
 import com.aras.client.core.aether.AetherCoreManager
+import com.aras.client.core.aether.AetherSniMode
+import com.aras.client.core.aether.AetherSniTester
+import com.aras.client.core.aether.MasqueSniManager
 import com.aras.client.core.mieru.MieruProcessManager
 import com.aras.client.dto.entities.ProfileItem
 import com.aras.client.enums.EConfigType
@@ -154,17 +157,39 @@ object HelperProcessSupport {
 
     private fun startAether(context: Context, profile: ProfileItem, onExit: ((String?) -> Unit)?): String? {
         if (!AetherCoreManager.isAvailable(context)) return "This build does not carry the aether core"
-        val core = AetherCore.of(profile)
+        val mode = MasqueSniManager.modeOf(profile)
+        // AUTO with no winner yet sweeps the pool over real traffic here, before the
+        // session starts; a saved winner, and every other mode, is used as it is.
+        var resolved = AetherSniTester.resolveForSession(context, profile)
+        var core = AetherCore.of(resolved)
         LogUtil.i(AppConfig.TAG, "HelperProcess: aether core: ${core.command}")
         // A listener the core cannot bind or the app cannot reach makes the session fail
         // only once it is up; saying so before the process is started says it plainly.
         AetherCoreManager.problemsOf(core)?.let { return it }
-        val started = AetherCoreManager.start(
+        var started = AetherCoreManager.start(
             context,
             core,
             { line -> LogUtil.d(AppConfig.TAG, "aether | $line") },
             { reason -> onExit?.invoke(reason) },
         )
+        // AUTO saved a winner on an earlier connect, and it did not come up now: the
+        // network has moved. Sweep the rest of the pool over real traffic and start
+        // again on the first name that passes, instead of failing with the old one.
+        if (!started && mode == AetherSniMode.AUTO) {
+            AetherCoreManager.stop()
+            val retry = AetherSniTester.resolveForSession(context, profile, force = true)
+            if (retry.aetherMasqueSni != resolved.aetherMasqueSni) {
+                resolved = retry
+                core = AetherCore.of(resolved)
+                LogUtil.i(AppConfig.TAG, "HelperProcess: aether core retry: ${core.command}")
+                started = AetherCoreManager.start(
+                    context,
+                    core,
+                    { line -> LogUtil.d(AppConfig.TAG, "aether | $line") },
+                    { reason -> onExit?.invoke(reason) },
+                )
+            }
+        }
         if (!started) {
             AetherCoreManager.stop()
             return "The aether core did not start; see the log for its own error"

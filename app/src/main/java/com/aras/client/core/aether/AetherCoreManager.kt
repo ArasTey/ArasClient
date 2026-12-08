@@ -321,9 +321,14 @@ object AetherCoreManager {
                 settingValue(profile.aetherEchDomain)?.let { addAll(listOf("--ech-domain", it)) }
             }
             // aether 2.3: the name the MASQUE handshakes put in their ClientHello
-            // (the :authority of the CONNECT stays cloudflareaccess.com).
-            settingValue(profile.aetherMasqueSni)?.takeIf { protocol.overMasque }
-                ?.let { addAll(listOf("--masque-sni", it)) }
+            // (the :authority of the CONNECT stays cloudflareaccess.com). DEFAULT
+            // leaves the option out, so the core sends www.cloudflare.com; AUTO,
+            // MANUAL and CUSTOM send the stored name. The option exists only on the
+            // MASQUE carriers, so no other protocol's TLS is touched.
+            if (protocol.overMasque && MasqueSniManager.modeOf(profile) != AetherSniMode.DEFAULT) {
+                settingValue(profile.aetherMasqueSni)
+                    ?.let { addAll(listOf("--masque-sni", it)) }
+            }
             // aether 2.3.7: where the calls to the WARP API (register and renew)
             // go, the server name of their ClientHello and their HTTP host; each
             // left blank follows the next, as the core has them.
@@ -732,6 +737,108 @@ object AetherCoreManager {
             // InterruptedException to escape the reader thread and take the app down.
             runCatching { process.destroy() }
         }
+    }
+
+    /**
+     * A core started for a one-shot traffic test. It is not the app's session: it
+     * leaves [session] and the session's ports alone, so testing an SNI cannot tear
+     * down a running profile. [close] destroys the process.
+     */
+    class TransientSession internal constructor(
+        val port: Int,
+        private val process: Process,
+    ) : java.io.Closeable {
+        /** Kills the core without waiting for it, safe to call from the UI thread. */
+        fun destroy() {
+            runCatching { process.destroy() }
+        }
+
+        override fun close() {
+            destroy()
+            try {
+                process.waitFor(2, TimeUnit.SECONDS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        }
+    }
+
+    /**
+     * Starts a core that is not the session and waits until its SOCKS listener serves
+     * traffic, or until [timeoutMs] passes.
+     *
+     * Used by the SNI tester: it must keep the process alive after the listener comes
+     * up, so that a real HTTPS request can go through the tunnel. [runUntil] cannot:
+     * it destroys the core as soon as its predicate matches.
+     */
+    fun startTransient(
+        context: Context,
+        arguments: List<String>,
+        timeoutMs: Long,
+        source: String,
+        shouldStop: () -> Boolean = { false },
+        onOutput: (String) -> Unit,
+    ): TransientSession? {
+        // No reapStale() here: the SNI sweep runs its IPv4 and IPv6 cores side by side,
+        // and a reap belongs to the sweep, not to one launch, or it would kill the
+        // sibling that carries the same owner process.
+        val exe = binary(context)
+        if (!exe.canExecute()) {
+            LogUtil.e(AppConfig.TAG, "AetherCore: ${exe.name} is not present or not executable")
+            return null
+        }
+        val port = listenerPortOf(arguments)
+        if (port == null) {
+            LogUtil.e(AppConfig.TAG, "AetherCore: $source names no listener")
+            return null
+        }
+        val process = try {
+            ProcessBuilder(listOf(exe.absolutePath) + arguments)
+                .directory(workDir(context))
+                .redirectErrorStream(true)
+                .apply { environment().putAll(coreEnvironment(context, markSession = false)) }
+                .start()
+        } catch (e: IOException) {
+            LogUtil.e(AppConfig.TAG, "AetherCore: failed to launch $source", e)
+            return null
+        }
+
+        val wordSeen = java.util.concurrent.atomic.AtomicBoolean(false)
+        pumpOutput(process, LinkedBlockingQueue(), { line ->
+            if (isReadyWord(line)) wordSeen.set(true)
+            onOutput(line)
+        })
+
+        val needsWord = readyNeedsWord(arguments)
+        val wearsInfo = showsInfo(arguments)
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            // A stopped run must not keep a core alive until the timeout: the caller is
+            // no longer waiting for this session.
+            if (shouldStop()) {
+                LogUtil.i(AppConfig.TAG, "AetherCore: $source stopped by the user")
+                runCatching { process.destroy() }
+                return null
+            }
+            if (socksAnswers.answers(port) && (!needsWord || !wearsInfo || wordSeen.get())) {
+                return TransientSession(port, process)
+            }
+            val alive = try {
+                process.isAlive
+            } catch (_: IllegalStateException) {
+                false
+            }
+            if (!alive) break
+            try {
+                Thread.sleep(READY_POLL_MS)
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+                break
+            }
+        }
+        LogUtil.w(AppConfig.TAG, "AetherCore: $source gave up after ${timeoutMs / 1000}s")
+        runCatching { process.destroy() }
+        return null
     }
 
     /**

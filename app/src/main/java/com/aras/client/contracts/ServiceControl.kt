@@ -11,9 +11,11 @@ interface ServiceControl {
     fun getService(): Service
 
     /**
-     * Starts the service.
+     * Starts the service core.
+     * @return true when the core started; false when it failed (the reason has already
+     * been sent to the UI by the core manager).
      */
-    fun startService()
+    fun startService(): Boolean
 
     /**
      * Stops the service.

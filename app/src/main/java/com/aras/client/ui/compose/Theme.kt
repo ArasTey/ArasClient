@@ -2,8 +2,10 @@ package com.aras.client.ui.compose
 
 import android.app.Activity
 import android.os.Build
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -23,10 +25,12 @@ import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.Font
 import com.aras.client.R
 import androidx.compose.material3.Typography
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.aras.client.AppConfig
 import com.aras.client.handler.MmkvManager
@@ -233,12 +237,20 @@ fun AppTheme(
     }
     val snackbarController = rememberAppSnackbarController()
 
+    val isTv = rememberIsTelevision()
+    val configuration = LocalConfiguration.current
     val baseDensity = LocalDensity.current
     // Cap the system font scale: oversized user fonts break fixed-height
     // chrome (the 50dp top-bar wordmark, sheet tiles) instead of just making
     // text bigger. A mild cap keeps accessibility without breaking layout.
+    //
+    // On a TV the density is rebased to the 960dp Leanback design width: a
+    // 1080p panel otherwise reports 1920dp, drawing every control at half the
+    // physical size a viewer across the room can read. The window width in dp
+    // shrinks by the same factor, so the existing layout keeps its proportions.
     val cappedDensity = Density(
-        density = baseDensity.density,
+        density = if (isTv) baseDensity.density * tvDensityFactor(configuration.screenWidthDp)
+        else baseDensity.density,
         fontScale = baseDensity.fontScale.coerceIn(1f, 1.15f)
     )
     // The top bar and the group rail keep the glass treatment even though the
@@ -259,6 +271,7 @@ fun AppTheme(
 
     CompositionLocalProvider(
         LocalDarkTheme provides darkTheme,
+        LocalTvMode provides isTv,
         LocalGlassPalette provides glassPalette,
         LocalAppSnackbar provides snackbarController,
         LocalDensity provides cappedDensity
@@ -269,7 +282,18 @@ fun AppTheme(
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 AppSnackbarBridge(controller = snackbarController)
-                content()
+                // TV panels overscan: keep every control inside the safe centre.
+                Box(
+                    modifier = if (isTv) {
+                        Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 32.dp, vertical = 24.dp)
+                    } else {
+                        Modifier
+                    }
+                ) {
+                    content()
+                }
                 AppSnackbarHost(hostState = snackbarController.hostState)
             }
         }

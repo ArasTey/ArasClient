@@ -31,6 +31,9 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 import java.util.concurrent.atomic.AtomicBoolean
 
 class MainRepository(
@@ -238,6 +241,14 @@ class MainRepository(
 
     override fun sendMsg2Service(msgId: Int, content: String) =
         MessageHelper.sendMsg2Service(app, msgId, content)
+
+    override suspend fun isDaemonReachable(): Boolean = withTimeoutOrNull(4000L) {
+        suspendCancellableCoroutine { cont ->
+            MessageHelper.sendMsg2ServiceForResult(app, AppConfig.MSG_STATE_PROBE, "") { handled ->
+                if (cont.isActive) cont.resume(handled)
+            }
+        }
+    } == true
 
     override fun sendMsg2TestService(msg: TestServiceMessage) =
         MessageHelper.sendMsg2TestService(app, msg)

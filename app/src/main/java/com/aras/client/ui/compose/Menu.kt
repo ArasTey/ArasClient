@@ -40,7 +40,8 @@ fun <T> AppDropdownMenuItems(
     items.forEach { item ->
         DropdownMenuItem(
             text = { Text(stringResource(labelRes(item))) },
-            onClick = { onSelected(item) }
+            onClick = { onSelected(item) },
+            modifier = Modifier.tvFocusRing(RoundedCornerShape(10.dp), width = 2.dp)
         )
     }
 }
@@ -55,16 +56,21 @@ fun GlassMenuRow(
     label: String,
     tint: Color = LocalGlassPalette.current.accent,
     showsSubmenu: Boolean = false,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val palette = LocalGlassPalette.current
+    val isTv = LocalTvMode.current
+    val rowShape = RoundedCornerShape(12.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 6.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .then(modifier)
+            .clip(rowShape)
+            .tvFocusRing(rowShape, width = 2.dp)
             .clickable(onClick = onClick)
-            .heightIn(min = 42.dp)
+            .heightIn(min = if (isTv) 52.dp else 42.dp)
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

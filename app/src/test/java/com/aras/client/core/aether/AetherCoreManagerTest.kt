@@ -298,6 +298,67 @@ class AetherCoreManagerTest {
     }
 
     @Test
+    fun `the masque sni reaches the core only when the profile selects one`() {
+        // DEFAULT leaves the option out, so the core sends www.cloudflare.com itself.
+        assertNull(
+            argumentsOf(
+                profile { aetherProtocol = "masque"; aetherMasqueSniMode = "default"; aetherMasqueSni = "grok.com" },
+                10819,
+            ).valueOf("--masque-sni"),
+        )
+        // MANUAL and CUSTOM send the chosen name; AUTO sends the saved winner.
+        assertEquals(
+            "chatgpt.com",
+            argumentsOf(
+                profile { aetherProtocol = "masque"; aetherMasqueSniMode = "manual"; aetherMasqueSni = "chatgpt.com" },
+                10819,
+            ).valueOf("--masque-sni"),
+        )
+        assertEquals(
+            "example.org",
+            argumentsOf(
+                profile { aetherProtocol = "masque"; aetherMasqueSniMode = "custom"; aetherMasqueSni = "example.org" },
+                10819,
+            ).valueOf("--masque-sni"),
+        )
+        assertEquals(
+            "grok.com",
+            argumentsOf(
+                profile { aetherProtocol = "masque"; aetherMasqueSniMode = "auto"; aetherMasqueSni = "grok.com" },
+                10819,
+            ).valueOf("--masque-sni"),
+        )
+        // AUTO before a scan has a winner still lets the core use its own name.
+        assertNull(
+            argumentsOf(
+                profile { aetherProtocol = "masque"; aetherMasqueSniMode = "auto" },
+                10819,
+            ).valueOf("--masque-sni"),
+        )
+        // MIM's outer hop is MASQUE, so its handshake takes the name too.
+        assertEquals(
+            "chatgpt.com",
+            argumentsOf(
+                profile { aetherProtocol = "mim"; aetherMasqueSniMode = "manual"; aetherMasqueSni = "chatgpt.com" },
+                10819,
+            ).valueOf("--masque-sni"),
+        )
+        // No other carrier's TLS is touched.
+        for (carrier in listOf("wg", "gool")) {
+            assertNull(
+                argumentsOf(
+                    profile {
+                        aetherProtocol = carrier
+                        aetherMasqueSniMode = "manual"
+                        aetherMasqueSni = "chatgpt.com"
+                    },
+                    10819,
+                ).valueOf("--masque-sni"),
+            )
+        }
+    }
+
+    @Test
     fun `the WARP API fields go trimmed and blank leaves the core's own`() {
         // Nothing set: the core's own, api.devices.cloudflare.com, then
         // api.cloudflareclient.com when that one does not serve the call.

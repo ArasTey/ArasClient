@@ -88,8 +88,9 @@ class CoreRootService : Service(), ServiceControl {
 
     override fun getService(): Service = this
 
-    override fun startService() {
+    override fun startService(): Boolean {
         // do nothing
+        return true
     }
 
     override fun stopService() {

@@ -28,6 +28,7 @@
     <string name="toast_services_stop">توقف سرویس</string>
     <string name="toast_services_success">سرویس با موفقیت شروع شد</string>
     <string name="toast_services_failure">شروع سرویس با شکست مواجه شد</string>
+    <string name="toast_service_unreachable">سرویس VPN پاسخ نمی‌دهد. لطفاً دوباره تلاش کنید.</string>
 
     <!--ServerActivity-->
     <string name="title_server">فایل کانفیگ</string>
@@ -601,6 +602,7 @@
     <string name="title_smart_connect">اتصال به سریع‌ترین سرور</string>
     <string name="smart_connect_none">هیچ سرور در دسترسی پیدا نشد</string>
     <string name="bar_tap_to_connect">برای اتصال لمس کنید</string>
+    <string name="bar_press_ok_to_connect">برای اتصال OK را فشار دهید</string>
     <string name="toast_connect_first_to_test">اول وصل شو، بعد برای تست سرور اینجا لمس کن</string>
     <string name="bar_test">تست</string>
     <string name="title_test_single">تست این سرور</string>
@@ -703,6 +705,40 @@
     <string name="server_lab_aether_fingerprint">اثر انگشت TLS</string>
     <string name="server_lab_aether_exit_node">گره خروج (خالی = خروج مستقیم)</string>
     <string name="server_lab_aether_masque_sni">‏SNI مَسک (پیش‌فرض www.cloudflare.com)</string>
+    <string name="masque_sni_manager">مدیریت SNI مسک</string>
+    <string name="masque_sni_manual_hint">نامی که دست‌دادن TLS مسک در ClientHello می‌فرستد. تست، ترافیک واقعی را از تونل عبور می‌دهد، نه فقط DNS یا یک دست‌دادن TLS.</string>
+    <string name="masque_sni_mode">حالت انتخاب SNI</string>
+    <string name="masque_sni_mode_default">پیش‌فرض</string>
+    <string name="masque_sni_mode_auto">خودکار (اسکن)</string>
+    <string name="masque_sni_mode_manual">دستی</string>
+    <string name="masque_sni_mode_custom">دامنه دلخواه</string>
+    <string name="masque_sni_default_note">هسته نام خودش را می‌فرستد: www.cloudflare.com.</string>
+    <string name="masque_sni_auto_note">هنگام اتصال، نام‌ها به ترتیب امتحان می‌شوند و اولین نامی که عبور کند روی همین پروفایل ذخیره می‌شود.</string>
+    <string name="masque_sni_manual_label">‏SNI از فهرست</string>
+    <string name="masque_sni_custom_label">دامنه SNI دلخواه</string>
+    <string name="masque_sni_custom_hint">مثلاً chatgpt.com</string>
+    <string name="masque_sni_invalid">این یک نام دامنه معتبر نیست.</string>
+    <string name="masque_sni_active">‏SNI فعال: %1$s</string>
+    <string name="masque_sni_test">تست SNI</string>
+    <string name="masque_sni_scan">اسکن همه SNI</string>
+    <string name="masque_sni_testing">در حال تست %1$s…</string>
+    <string name="masque_sni_cancel">توقف</string>
+    <string name="masque_sni_stopped">متوقف شد. چیزی تغییر نکرد.</string>
+    <string name="masque_sni_connected">از طریق تونل متصل شد</string>
+    <string name="masque_sni_failed">ترافیک از تونل عبور نکرد</string>
+    <string name="masque_sni_ipv4">‏IPv4</string>
+    <string name="masque_sni_ipv6">‏IPv6</string>
+    <string name="masque_sni_elapsed">زمان کل: %1$d میلی‌ثانیه</string>
+    <string name="masque_sni_scanning">بررسی‌شده: %1$d از %2$d</string>
+    <string name="masque_sni_scan_found">‏SNI موفق: %1$s</string>
+    <string name="masque_sni_scan_none">هیچ SNI‌ای ترافیک را از تونل عبور نداد.</string>
+    <string name="masque_sni_list_empty">فهرست SNI خالی است.</string>
+    <string name="masque_sni_need_masque">انتخاب SNI فقط برای MASQUE و MIM کاربرد دارد.</string>
+    <string name="masque_sni_need_off">برای تست SNI اول VPN را قطع کنید.</string>
+    <string name="masque_sni_needs_gateway">اول اسکن نقطه‌اتصال را در بخش هویت در پایین اجرا کنید. تست‌های SNI همان گیت‌وی را که اسکن نگه می‌دارد می‌کاوند؛ بدون آن چیزی برای اثبات نام وجود ندارد.</string>
+    <string name="masque_sni_edit_list">ویرایش فهرست SNI</string>
+    <string name="masque_sni_list_title">فهرست SNI</string>
+    <string name="masque_sni_list_hint">در هر خط یک دامنه. خطوط نامعتبر هنگام ذخیره حذف می‌شوند.</string>
     <string name="server_lab_aether_ech">سلام‌دادن رمزشده مشتری (ECH)</string>
     <string name="server_lab_aether_ech_dns">مبدل کلید ECH (پیش‌فرض udp://1.1.1.1)</string>
     <string name="server_lab_aether_ech_domain">دامنه کلید ECH (پیش‌فرض cloudflare-ech.com)</string>
