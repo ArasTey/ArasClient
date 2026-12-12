@@ -4,6 +4,14 @@ Notable user-facing changes in each release. The full commit history is
 on GitHub; CI turns the matching section here into the release notes
 when a version is tagged.
 
+## 1.9.3-beta
+
+### New
+- Three DNS settings, matching PattNG: DNS Parallel Query queries the configured resolvers at once and uses the fastest answer, DNS Serve Stale keeps serving the last answer while an expired one is refreshed, and Validate Region checks that local DNS answers land in the region and falls back to remote DNS when they do not.
+
+### Changed
+- DNS Parallel Query no longer switches itself on when more than two resolvers are configured; it follows its own toggle and is off by default.
+
 ## 1.9.2
 
 ### Fixed

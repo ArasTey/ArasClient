@@ -47,13 +47,53 @@ object CoreConfigContextBuilder {
         val resolvedOutbounds = listOf(primaryResolvedOutbound) + routingResolvedOutbounds
         val fallbackResolvedOutbounds = resolveFallbackOutbounds(resolvedOutbounds)
         val routingDomainRules = collectRoutingDomainRulesForDns(context)
+        val routingRegion = calculateRoutingRegionForDns()
 
         return CoreConfigContext(
             context = context,
             guid = guid,
+            routingRegion = routingRegion,
             resolvedOutbounds = resolvedOutbounds + fallbackResolvedOutbounds,
             routingDomainRules = routingDomainRules,
         )
+    }
+
+    /**
+     * The region the last two enabled routing rules agree on, when they are the
+     * region pair a preset ends with: a geoip rule followed by a geosite rule for
+     * the same region, both sent direct. Null at any other shape.
+     *
+     * Validate Region uses it to know which domains to check against a local DNS
+     * answer's region.
+     */
+    internal fun calculateRoutingRegionForDns(
+        rulesets: List<com.aras.client.dto.entities.RulesetItem>? = MmkvManager.decodeRoutingRulesets(),
+    ): String? {
+        val rulesetItems = rulesets?.filter { it.enabled } ?: return null
+        if (rulesetItems.size < 2) {
+            return null
+        }
+
+        val secondLast = rulesetItems[rulesetItems.size - 2]
+        val last = rulesetItems[rulesetItems.size - 1]
+        if (secondLast.outboundTag != AppConfig.TAG_DIRECT
+            || last.outboundTag != AppConfig.TAG_DIRECT
+        ) {
+            return null
+        }
+        val secondLastValue = secondLast.ip
+            ?.takeIf { it.size == 1 && it[0].startsWith("geoip:") }
+            ?.get(0)
+            ?.substringAfter("geoip:")
+        val lastValue = last.domain
+            ?.takeIf { it.size == 1 && it[0].startsWith("geosite:") }
+            ?.get(0)
+            ?.substringAfter("geosite:")
+        return if (secondLastValue != null && lastValue != null) {
+            secondLastValue.takeIf { it == lastValue }
+        } else {
+            null
+        }
     }
 
     /**

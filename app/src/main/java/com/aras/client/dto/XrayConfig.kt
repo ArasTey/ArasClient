@@ -409,6 +409,7 @@ data class XrayConfig(
         val disableCache: Boolean? = null,
         val queryStrategy: String? = null,
         val enableParallelQuery: Boolean? = null,
+        val serveStale: Boolean? = null,
         val tag: String? = null
     ) {
         data class ServersBean(

@@ -981,20 +981,34 @@ object CoreConfigManager {
         remoteDns.forEach { servers.add(it) }
 
         val hosts = buildDnsHostsFromRoutingRules(configContext)
+        // Off unless turned on. It only changes the DNS once the last two routing
+        // rules agree on a region, which the Iran preset's never do.
+        val validateRegion = MmkvManager.decodeSettingsBool(AppConfig.PREF_DNS_VALIDATE_REGION, false)
         val cnDomesticDnsTags = buildDnsCnModeFromRoutingRules(configContext, servers, domesticDns)
         val domesticDnsTags = buildDnsFromRoutingRules(
             configContext = configContext,
             servers = servers,
             remoteDns = remoteDns,
-            domesticDns = domesticDns
+            domesticDns = domesticDns,
+            excludeRegionDomains = validateRegion,
         )
         domesticDnsTags.addAll(cnDomesticDnsTags)
+        domesticDnsTags.addAll(
+            buildDnsValidateRegionFromRoutingRules(
+                configContext = configContext,
+                servers = servers,
+                remoteDns = remoteDns,
+                domesticDns = domesticDns,
+                validateRegion = validateRegion,
+            )
+        )
 
         xrayConfig.dns = XrayConfig.DnsBean(
             servers = servers,
             hosts = hosts,
             tag = AppConfig.TAG_DNS,
-            enableParallelQuery = if ((domesticDns.size + remoteDns.size) > 2) true else null
+            enableParallelQuery = MmkvManager.decodeSettingsBool(AppConfig.PREF_DNS_PARALLEL_QUERY, false),
+            serveStale = MmkvManager.decodeSettingsBool(AppConfig.PREF_DNS_SERVE_STALE, false),
         )
 
         if (domesticDnsTags.isNotEmpty()) {
@@ -1120,17 +1134,21 @@ object CoreConfigManager {
         servers: ArrayList<Any>,
         remoteDns: List<String>,
         domesticDns: List<String>,
+        excludeRegionDomains: Boolean,
     ): MutableList<String> {
         val domesticDnsTags = mutableListOf<String>()
+        val regionFilter = if (excludeRegionDomains) buildRegionFilter(configContext) else { _: String -> false }
         configContext.routingDomainRules.forEachIndexed { ruleIndex, rule ->
             when (rule.outboundTag) {
                 AppConfig.TAG_DIRECT -> {
+                    val domains = rule.domain.filterNot { regionFilter(it) }
+                    if (domains.isEmpty()) return@forEachIndexed
                     domesticDns.forEachIndexed { dnsIndex, address ->
                         val tag = "${AppConfig.TAG_DOMESTIC_DNS}_${ruleIndex}_$dnsIndex"
                         servers.add(
                             XrayConfig.DnsBean.ServersBean(
                                 address = address,
-                                domains = rule.domain,
+                                domains = domains,
                                 skipFallback = true,
                                 tag = tag
                             )
@@ -1151,6 +1169,77 @@ object CoreConfigManager {
             }
         }
         return domesticDnsTags
+    }
+
+    /**
+     * Validate Region: resolve the region's domains through the local DNS first,
+     * accepting only answers that geo-locate inside the region. A local answer
+     * that does not match makes the core go on to the remote servers added right
+     * after them, so a poisoned or leaked local result is replaced.
+     *
+     * Off when [validateRegion] is false or the routing rules name no region.
+     */
+    internal fun buildDnsValidateRegionFromRoutingRules(
+        configContext: CoreConfigContext,
+        servers: ArrayList<Any>,
+        remoteDns: List<String>,
+        domesticDns: List<String>,
+        validateRegion: Boolean,
+    ): List<String> {
+        val region = configContext.routingRegion
+        if (!validateRegion || region.isNullOrBlank()) {
+            return emptyList()
+        }
+
+        val regionFilter = buildRegionFilter(configContext)
+        val regionDomains = configContext.routingDomainRules
+            .asSequence()
+            .filter { it.outboundTag == AppConfig.TAG_DIRECT }
+            .flatMap { it.domain.asSequence() }
+            .filter { regionFilter(it) }
+            .toList()
+        if (regionDomains.isEmpty()) {
+            return emptyList()
+        }
+
+        val geoipRegion = arrayListOf("geoip:$region")
+        val tags = mutableListOf<String>()
+        domesticDns.forEachIndexed { index, address ->
+            val tag = "${AppConfig.TAG_DOMESTIC_DNS}_region_$index"
+            servers.add(
+                XrayConfig.DnsBean.ServersBean(
+                    address = address,
+                    domains = regionDomains,
+                    expectIPs = geoipRegion,
+                    skipFallback = true,
+                    tag = tag,
+                )
+            )
+            tags.add(tag)
+        }
+        remoteDns.forEach { address ->
+            servers.add(
+                XrayConfig.DnsBean.ServersBean(
+                    address = address,
+                    domains = regionDomains,
+                    skipFallback = true,
+                )
+            )
+        }
+        return tags
+    }
+
+    private fun buildRegionFilter(configContext: CoreConfigContext): (String) -> Boolean {
+        val region = configContext.routingRegion
+        return if (region.isNullOrBlank()) {
+            { _: String -> false }
+        } else {
+            { domain: String ->
+                domain.startsWith("geosite:")
+                        && (domain.endsWith("-$region") || domain.endsWith("@$region"))
+                        || domain == "geosite:$region"
+            }
+        }
     }
 
     //endregion

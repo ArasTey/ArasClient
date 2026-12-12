@@ -20,8 +20,8 @@ android {
         applicationId = "com.aras.client"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1902
-        versionName = "1.9.2"
+        versionCode = 1903
+        versionName = "1.9.3-beta"
 
         val abiFilterList = (properties["ABI_FILTERS"] as? String)?.split(';')
         splits {

@@ -272,6 +272,15 @@
     <string name="title_pref_domestic_dns">DNS مستقیم (اختیاری)</string>
     <string name="summary_pref_domestic_dns" translatable="false">DNS</string>
 
+    <string name="title_dns_parallel_query">کوئری موازی DNS</string>
+    <string name="summary_dns_parallel_query">چندین سرور DNS را به‌صورت موازی پرس‌وجو می‌کند و از سریع‌ترین پاسخ استفاده می‌کند.</string>
+
+    <string name="title_dns_serve_stale">ارائهٔ نتیجهٔ منقضی (Serve Stale)</string>
+    <string name="summary_dns_serve_stale">وقتی فعال باشد، انتظار جست‌وجوی DNS را کاهش می‌دهد؛ نتایج منقضی تا رسیدن نتیجهٔ تازه استفاده می‌شوند.</string>
+
+    <string name="title_pref_dns_validate_region">اعتبارسنجی منطقه</string>
+    <string name="summary_pref_dns_validate_region">منطقهٔ نتایج DNS محلی را بررسی می‌کند و در صورت عدم تطابق به DNS راه دور بازمی‌گردد.</string>
+
     <string name="title_pref_dns_hosts">نگاشت‌های میزبان DNS (قالب: domain:address,…)</string>
     <string name="summary_pref_dns_hosts">دامنه:آدرس،…</string>
 
