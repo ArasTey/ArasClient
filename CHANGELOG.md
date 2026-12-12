@@ -4,6 +4,11 @@ Notable user-facing changes in each release. The full commit history is
 on GitHub; CI turns the matching section here into the release notes
 when a version is tagged.
 
+## 1.9.2
+
+### Fixed
+- The Asset screen still pointed its geosite/geoip downloads at the inactive Iran rules source, so a fresh fetch could pull stale tables. It now defaults to FDeghy/Iran-v2ray-rules, and installs carrying a saved source that no longer exists are moved to it automatically.
+
 ## 1.9.1
 
 ### New
@@ -16,7 +21,7 @@ when a version is tagged.
 
 ### Under the hood
 - Updated the xray core to patterniha v26.12.1: TLS record handling fix, HTTPUpgrade data-loss fix, uTLS fingerprint selection, and a batch of upstream security and stability fixes
-- Geo data now comes from the maintained FDeghy/Iran-v2ray-rules fork (Chocolate4U is inactive)
+- Geo data now comes from the maintained FDeghy/Iran-v2ray-rules fork
 - Fixed MASQUE server-side forwarding so client TCP/UDP flows reach the dispatcher
 
 ## 1.9.0

@@ -426,8 +426,10 @@ object AppConfig {
         "224.0.0.0/4"
     )
 
+    const val IRAN_GEO_FILES_SOURCE = "FDeghy/Iran-v2ray-rules"
+
     val GEO_FILES_SOURCES = arrayListOf(
-        "Chocolate4U/Iran-v2ray-rules",
+        IRAN_GEO_FILES_SOURCE,
         "Loyalsoldier/v2ray-rules-dat",
         "runetfreedom/russia-v2ray-rules-dat"
     )
@@ -438,10 +440,19 @@ object AppConfig {
      * is no longer there and never fetch a new geo file.
      */
     val LEGACY_GEO_FILES_SOURCES = mapOf(
-        "Chocolate4U/Iran-xray-rules" to "Chocolate4U/Iran-v2ray-rules",
         "Loyalsoldier/xray-rules-dat" to "Loyalsoldier/v2ray-rules-dat",
         "runetfreedom/russia-xray-rules-dat" to "runetfreedom/russia-v2ray-rules-dat"
     )
+
+    /**
+     * Resolves a saved source to one this build can still download from. A source
+     * that has been retired, including the old Iran rules repo, falls back to the
+     * current default instead of leaving the Asset screen on a dead URL.
+     */
+    fun resolveGeoFilesSource(saved: String?): String =
+        GEO_FILES_SOURCES.firstOrNull { it == saved }
+            ?: saved?.let { LEGACY_GEO_FILES_SOURCES[it] }
+            ?: GEO_FILES_SOURCES.first()
 
     val BUILTIN_OUTBOUND_TAGS = setOf(
         TAG_PROXY,
