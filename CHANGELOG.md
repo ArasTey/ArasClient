@@ -14,6 +14,9 @@ when a version is tagged.
 
 ## 1.9.2
 
+### New
+- Aether 2.4 settings now survive import, editing and export instead of being dropped: Zero Trust enrolment, organization gateway, core route block/direct lists, upstream proxy, keepalive and startup/validation/reconnect timers, data-check and profile-retry switches, QUIC v2, gateway TLS pinning, resource profile and SO_MARK
+
 ### Fixed
 - The Asset screen still pointed its geosite/geoip downloads at the inactive Iran rules source, so a fresh fetch could pull stale tables. It now defaults to FDeghy/Iran-v2ray-rules, and installs carrying a saved source that no longer exists are moved to it automatically.
 
@@ -21,6 +24,7 @@ when a version is tagged.
 
 ### New
 - Android TV support: the layout is scrolled back to a readable 960dp frame with overscan-safe margins, every control the D-pad can reach draws a focus ring, and each config carries a ⋮ button that opens share, edit and delete (the inline icons cannot be reached with a remote)
+- Smart MASQUE SNI Manager for Aether: AUTO tries the SNI pool over a real tunnel and keeps the first name that passes, MANUAL and CUSTOM pin one name, and DEFAULT sends the core's own. The pool is editable device-wide, the choice is saved per profile, and a scan-and-test panel shows which names actually work
 
 ### Fixed
 - 32-bit Android could not load the tunnel library: the daemon died with `dlopen failed: unknown reloc type 17`, the VPN key icon dropped, and the connect button spun forever. The library is rebuilt with emulated TLS, and a test plus a CI audit now reject a rebuild that brings the relocation back
