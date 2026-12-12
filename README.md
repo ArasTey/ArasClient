@@ -1,5 +1,15 @@
 
-#   ArasClient
+#   ArasClient <a href="https://trendshift.io/repositories/217163?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-217163" target="_blank" rel="noopener noreferrer">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://trendshift.io/api/badge/trendshift/repositories/217163/daily?language=Kotlin&amp;theme=dark"/>
+    <img src="https://trendshift.io/api/badge/trendshift/repositories/217163/daily?language=Kotlin" alt="ArasTey%2FArasClient | Trendshift" width="250" height="55"/>
+  </picture>
+</a> <a href="https://trendshift.io/repositories/217163?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-217163" target="_blank" rel="noopener noreferrer">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://trendshift.io/api/badge/trendshift/repositories/217163/weekly?language=Kotlin&amp;theme=dark"/>
+    <img src="https://trendshift.io/api/badge/trendshift/repositories/217163/weekly?language=Kotlin" alt="ArasTey%2FArasClient | Trendshift" width="250" height="55"/>
+  </picture>
+</a>
 
 **A modern, fast and feature-rich VPN client for Android.**
 
