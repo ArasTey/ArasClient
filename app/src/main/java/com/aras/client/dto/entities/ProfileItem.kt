@@ -117,7 +117,7 @@ data class ProfileItem(
     var aetherApiHost: String? = null,
     /** The server name the MASQUE handshakes put in their ClientHello (aether 2.3). */
     var aetherMasqueSni: String? = null,
-    /** How the MASQUE SNI is chosen: default, auto, manual or custom. */
+    /** How the MASQUE SNI is chosen: default, auto, manual, custom or list. */
     var aetherMasqueSniMode: String? = null,
     var aetherDns: String? = null,
     var aetherExitLoc: String? = null,
@@ -148,6 +148,18 @@ data class ProfileItem(
 
     /** The QUIC v2 opener; the core sends it by default, so only "off" is stored. */
     var aetherQuicV2: Boolean? = null,
+
+    /** What opens every HTTP/3 flow (aether 2.5, --opener): auto, stun, quic-v2 or off. */
+    var aetherOpener: String? = null,
+
+    /** Make the HTTP/3 handshake through a helper abroad (aether 2.5, --handshake-via): a region or a proxy URL. */
+    var aetherHandshakeVia: String? = null,
+
+    /** How gool reaches its WireGuard hop (aether 2.5, --nat64): auto, off, a country list or /96 prefixes. */
+    var aetherNat64: String? = null,
+
+    /** Skip the system-root checks on the sign-in, bridge, API and DoH calls (aether 2.5, --insecure). */
+    var aetherInsecure: Boolean? = null,
 
     /** The older gool: WireGuard inside WireGuard, a plain WARP exit instead of one over MASQUE. */
     var aetherGoolClassic: Boolean? = null,

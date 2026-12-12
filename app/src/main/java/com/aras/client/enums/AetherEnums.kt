@@ -15,6 +15,15 @@ enum class AetherProtocol(val type: String) {
     /** Whether MASQUE carries the tunnel, which then uses the MASQUE transport, fragmentation and key. */
     val overMasque: Boolean get() = this == MASQUE || this == MIM
 
+    /**
+     * Whether the tunnel's outer hop is a MASQUE tunnel, which is what the MASQUE
+     * transport, TLS, ECH, SNI and opener settings act on. aether 2.5 moved the plain
+     * gool (WireGuard inside MASQUE) here; the classic gool nests WireGuard in
+     * WireGuard and has no MASQUE hop at all.
+     */
+    fun usesMasqueCarrier(goolClassic: Boolean?): Boolean =
+        overMasque || (this == GOOL && goolClassic != true)
+
     /** The tunnel as a generated profile name spells it: the core's word, but short. */
     val shortName: String get() = if (this == MASQUE) "masq" else type
 
@@ -296,6 +305,28 @@ enum class AetherObfuscation(val type: String) {
 
     companion object {
         fun fromString(type: String?) = entries.find { it.type == type } ?: AUTO
+    }
+}
+
+/**
+ * What opens every HTTP/3 flow before the noise and the handshake, named the way
+ * aether 2.5 names it. AUTO sends both a STUN request and a QUIC v2 packet; STUN
+ * and QUIC_V2 send that one alone; OFF sends neither. It does not apply to HTTP/2,
+ * which is TCP.
+ */
+enum class AetherOpener(val type: String) {
+    AUTO("auto"),
+    STUN("stun"),
+    QUIC_V2("quic-v2"),
+    OFF("off");
+
+    /** The stored value: nothing for the core's own choice. */
+    val stored: String? get() = type.takeUnless { this == AUTO }
+
+    companion object {
+        fun fromString(type: String?) = entries.find { it.type == type } ?: AUTO
+
+        fun stored(type: String?): String? = fromString(type).stored
     }
 }
 

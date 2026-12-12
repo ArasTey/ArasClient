@@ -9,6 +9,7 @@ import com.aras.client.dto.entities.ProfileItem
 import com.aras.client.enums.AetherFingerprint
 import com.aras.client.enums.AetherIpVersion
 import com.aras.client.enums.AetherObfuscation
+import com.aras.client.enums.AetherOpener
 import com.aras.client.enums.AetherPerf
 import com.aras.client.enums.AetherPsiphon
 import com.aras.client.enums.AetherPsiphonCdnSet
@@ -64,10 +65,15 @@ object AetherFmt : FmtBase() {
         config.aetherApiAddress = queryParam["api_address"]
         config.aetherApiSni = queryParam["api_sni"]
         config.aetherApiHost = queryParam["api_host"]
-        config.aetherMasqueSni = queryParam["masque_sni"]
+        // aether 2.5 reads a single name, a comma list or "auto". The app keeps
+        // "auto" as its Default (the core's own list) and a list as LIST, so an
+        // imported link round-trips without an empty entry.
+        val sniValue = queryParam["masque_sni"]?.takeUnless { it.equals("auto", ignoreCase = true) }
+        config.aetherMasqueSni = sniValue
         config.aetherMasqueSniMode = queryParam["masque_sni_mode"]
             ?.let { AetherSniMode.fromString(it).type }
-            ?: queryParam["masque_sni"]?.takeIf { it.isNotBlank() }?.let { AetherSniMode.MANUAL.type }
+            ?: sniValue?.takeIf { it.contains(',') }?.let { AetherSniMode.LIST.type }
+            ?: sniValue?.takeIf { it.isNotBlank() }?.let { AetherSniMode.MANUAL.type }
             ?: AetherSniMode.DEFAULT.type
         config.aetherDns = queryParam["dns"]
         config.aetherExitLoc = queryParam["exit_loc"]
@@ -107,6 +113,10 @@ object AetherFmt : FmtBase() {
         config.aetherMark = queryParam["mark"]
         config.aetherPerf = AetherPerf.stored(queryParam["perf"])
         config.aetherQuicV2 = if (queryParam["quic_v2"] == "0") false else null
+        config.aetherOpener = AetherOpener.stored(queryParam["opener"])
+        config.aetherHandshakeVia = queryParam["handshake_via"]
+        config.aetherNat64 = queryParam["nat64"]?.takeUnless { it.equals("auto", ignoreCase = true) }
+        config.aetherInsecure = if (queryParam["insecure"] == "1") true else null
         config.aetherGoolClassic = if (queryParam["gool_classic"] == "1") true else null
         config.aetherNoDataCheck = if (queryParam["no_data_check"] == "1") true else null
         config.aetherNoProfileRetry = if (queryParam["no_profile_retry"] == "1") true else null
@@ -136,6 +146,7 @@ object AetherFmt : FmtBase() {
 
     fun toUri(config: ProfileItem): String {
         val protocol = AetherProtocol.fromString(config.aetherProtocol)
+        val masqueCarrier = protocol.usesMasqueCarrier(config.aetherGoolClassic)
         val query = linkedMapOf(
             "protocol" to protocol.type,
             "scan" to AetherScanMode.fromString(config.aetherScanMode).type,
@@ -146,7 +157,7 @@ object AetherFmt : FmtBase() {
         query["ip"] = AetherIpVersion.fromString(config.aetherIpVersion).type
         config.aetherDns?.takeIf { it.isNotBlank() }?.let { query["dns"] = it }
         config.aetherExitLoc?.takeIf { it.isNotBlank() }?.let { query["exit_loc"] = it }
-        if (protocol.overMasque) {
+        if (masqueCarrier) {
             query["transport"] = AetherTransport.fromString(config.aetherTransport).type
             // The default (Chrome) needs no word, as PattNG writes it.
             AetherFingerprint.fromString(config.aetherFingerprint)
@@ -159,6 +170,11 @@ object AetherFmt : FmtBase() {
                 AetherRange.parse(config.aetherFragmentDelay, AetherRange.FRAGMENT_DELAY)
                     ?.let { query["fragment_delay"] = it.toString() }
             }
+            // aether 2.5: the flow opener and the handshake route. AUTO is the
+            // core's own choice and needs no word.
+            AetherOpener.stored(config.aetherOpener)?.let { query["opener"] = it }
+            config.aetherHandshakeVia?.takeIf { it.isNotBlank() }
+                ?.let { query["handshake_via"] = it }
             if (config.aetherEch == true) {
                 query["ech"] = "1"
                 config.aetherEchDns?.takeIf { it.isNotBlank() }?.let { query["ech_dns"] = it }
@@ -168,9 +184,13 @@ object AetherFmt : FmtBase() {
             val sniMode = MasqueSniManager.modeOf(config)
             if (sniMode != AetherSniMode.DEFAULT) {
                 query["masque_sni_mode"] = sniMode.type
-                config.aetherMasqueSni?.takeIf { it.isNotBlank() }
-                    ?.let { query["masque_sni"] = it }
+                MasqueSniManager.activeSni(config)?.let { query["masque_sni"] = it }
             }
+        }
+        // aether 2.5: how gool reaches its WireGuard hop.
+        if (protocol == AetherProtocol.GOOL) {
+            config.aetherNat64?.takeIf { it.isNotBlank() && !it.equals("auto", ignoreCase = true) }
+                ?.let { query["nat64"] = it }
         }
         // The calls that register and renew the key go to the WARP API on every carrier.
         config.aetherApiAddress?.takeIf { it.isNotBlank() }
@@ -226,6 +246,7 @@ object AetherFmt : FmtBase() {
         if (config.aetherNoDataCheck == true) query["no_data_check"] = "1"
         if (config.aetherNoProfileRetry == true) query["no_profile_retry"] = "1"
         if (config.aetherTlsVerify == true) query["tls_verify"] = "1"
+        if (config.aetherInsecure == true) query["insecure"] = "1"
 
         val endpoint = AetherEndpoint.of(config.server, config.serverPort).takeUnless { protocol.twoHops }
         val queryText = query.entries.joinToString("&") { "${it.key}=${Utils.encodeURIComponent(it.value)}" }
@@ -247,6 +268,9 @@ object AetherFmt : FmtBase() {
         INVALID_EXIT_LOC,
         INVALID_LISTEN_PORT,
         INVALID_REGION,
+        INVALID_HANDSHAKE_VIA,
+        INVALID_NAT64,
+        INVALID_SNI,
         PSIPHON_NEEDS_MASQUE,
         TOR_NEEDS_MASQUE,
         TOR_PSIPHON_CONFLICT,
@@ -268,6 +292,10 @@ object AetherFmt : FmtBase() {
             ?: normalizeExitLoc(config)
             ?: normalizePsiphon(config)
             ?: normalizeTor(config)
+            ?: normalizeMasqueSni(config)
+            ?: normalizeOpener(config)
+            ?: normalizeHandshakeVia(config)
+            ?: normalizeNat64(config)
 
     /**
      * A Psiphon or Tor profile is the carrier alone: the core starts no tunnel, so the
@@ -394,6 +422,132 @@ object AetherFmt : FmtBase() {
         config.aetherTorBridgeLines =
             lines.takeIf { bridges == AetherTorBridges.OWN }?.joinToString("\n")
         config.aetherTorRelays = AetherTorRelays.fromString(config.aetherTorRelays).type
+        return null
+    }
+
+    /**
+     * The MASQUE server name, as aether 2.5 takes it: one name, a comma list, or the
+     * core's own list when the profile sends none. The app's AUTO mode stores the one
+     * name its own sweep proved; LIST sends the list the user wrote.
+     */
+    private fun normalizeMasqueSni(config: ProfileItem): Problem? {
+        if (!AetherProtocol.fromString(config.aetherProtocol).usesMasqueCarrier(config.aetherGoolClassic)) {
+            config.aetherMasqueSni = null
+            config.aetherMasqueSniMode = null
+            return null
+        }
+        val mode = MasqueSniManager.modeOf(config)
+        config.aetherMasqueSniMode = mode.type
+        when (mode) {
+            AetherSniMode.DEFAULT -> {
+                config.aetherMasqueSni = null
+                return null
+            }
+
+            AetherSniMode.LIST -> {
+                val list = MasqueSniManager.normalizeList(config.aetherMasqueSni)
+                    ?: return Problem.INVALID_SNI
+                config.aetherMasqueSni = list
+            }
+
+            else -> {
+                val text = config.aetherMasqueSni?.trim().orEmpty()
+                if (text.isEmpty()) {
+                    config.aetherMasqueSni = null
+                    return null
+                }
+                val name = MasqueSniManager.normalize(text) ?: return Problem.INVALID_SNI
+                config.aetherMasqueSni = name
+            }
+        }
+        return null
+    }
+
+    /** The HTTP/3 flow opener; only a MASQUE carrier has one, and AUTO is stored as nothing. */
+    private fun normalizeOpener(config: ProfileItem): Problem? {
+        val protocol = AetherProtocol.fromString(config.aetherProtocol)
+        config.aetherOpener =
+            if (protocol.usesMasqueCarrier(config.aetherGoolClassic)) AetherOpener.stored(config.aetherOpener) else null
+        return null
+    }
+
+    private val handshakeRegion = Regex("[A-Za-z]{2}")
+
+    /**
+     * The helper the HTTP/3 handshake goes through: a two-letter region, where
+     * aether starts psiphon, or a socks5:// or http:// proxy URL. It needs HTTP/3
+     * and an IPv4 gateway, as the core refuses --h2 and -6 beside it.
+     */
+    private fun normalizeHandshakeVia(config: ProfileItem): Problem? {
+        val protocol = AetherProtocol.fromString(config.aetherProtocol)
+        val text = config.aetherHandshakeVia?.trim().orEmpty()
+        if (text.isEmpty() || !protocol.usesMasqueCarrier(config.aetherGoolClassic)) {
+            config.aetherHandshakeVia = null
+            return null
+        }
+        if (AetherTransport.fromString(config.aetherTransport) == AetherTransport.HTTP2) {
+            return Problem.INVALID_HANDSHAKE_VIA
+        }
+        if (AetherIpVersion.fromString(config.aetherIpVersion) == AetherIpVersion.V6) {
+            return Problem.INVALID_HANDSHAKE_VIA
+        }
+        val region = text.uppercase()
+        val proxy = text.startsWith("socks5://", ignoreCase = true) ||
+            text.startsWith("http://", ignoreCase = true)
+        if (!proxy && !handshakeRegion.matches(text)) return Problem.INVALID_HANDSHAKE_VIA
+        // The core refuses a proxy helper beside an upstream proxy, since both name
+        // the way out. A region does not conflict.
+        if (proxy && !config.aetherUpstream.isNullOrBlank()) {
+            return Problem.INVALID_HANDSHAKE_VIA
+        }
+        config.aetherHandshakeVia = if (proxy) text else region
+        return null
+    }
+
+    /** The NAT64 countries the bundled core knows (/96 prefixes are free form). */
+    private val nat64Countries = setOf("NL", "GB", "FI", "US")
+
+    /** An IPv6 prefix, optionally with brackets and the /96 the core requires. */
+    private val nat64Prefix = Regex("\\[?[0-9A-Fa-f:]{2,39}]?(/96)?")
+
+    /**
+     * How gool reaches its WireGuard hop (aether 2.5): auto, off, a list of
+     * two-letter countries, /96 prefixes of one's own, or both. Only the new gool
+     * uses it; the classic one nests WireGuard in WireGuard.
+     */
+    private fun normalizeNat64(config: ProfileItem): Problem? {
+        val protocol = AetherProtocol.fromString(config.aetherProtocol)
+        val text = config.aetherNat64?.trim().orEmpty()
+        if (text.isEmpty() || protocol != AetherProtocol.GOOL || config.aetherGoolClassic == true) {
+            config.aetherNat64 = null
+            return null
+        }
+        if (text.equals("auto", ignoreCase = true)) {
+            config.aetherNat64 = null
+            return null
+        }
+        if (text.equals("off", ignoreCase = true)) {
+            config.aetherNat64 = "off"
+            return null
+        }
+        val parts = text.split(Regex("[,\\s]+")).filter { it.isNotEmpty() }
+        if (parts.isEmpty()) {
+            config.aetherNat64 = null
+            return null
+        }
+        val canonical = parts.map { part ->
+            val upper = part.uppercase()
+            when {
+                upper.length == 2 && upper.all { it in 'A'..'Z' } ->
+                    if (upper in nat64Countries) upper else return Problem.INVALID_NAT64
+                nat64Prefix.matches(part) && part.contains(':') ->
+                    upper.replace("[", "").replace("]", "").let {
+                        if (it.endsWith("/96")) it else "$it/96"
+                    }
+                else -> return Problem.INVALID_NAT64
+            }
+        }.distinct()
+        config.aetherNat64 = canonical.joinToString(",")
         return null
     }
 

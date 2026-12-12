@@ -11,7 +11,7 @@ import org.junit.Test
      * with its help text instead of running.
      *
      * These are the flags the bundled aether accepts, taken from its source (aether cli.rs
-     * of v2.4.0) once instead of probes at every version: an `--api-*` flag is on the list
+     * of v2.5.0) once instead of probes at every version: an `--api-*` flag is on the list
      * only where the core of this release takes it.
      */
     class AetherFlagTest {
@@ -33,7 +33,8 @@ import org.junit.Test
         "--wiw-outer", "--wiw-inner", "--wiw-peers", "--wiw-scan",
         "--mim-outer", "--mim-inner", "--mim-peers", "--mim-scan",
         "--scan", "--turbo", "--balanced", "--thorough", "--verified", "--ironclad",
-        "--noize", "--h2", "--h3", "--no-quic-v2", "--ech", "--no-data-check",
+        "--noize", "--h2", "--h3", "--no-quic-v2", "--opener", "--handshake-via",
+        "--nat64", "--insecure", "--native-lib-dir", "--ech", "--no-data-check",
         "--ech-dns", "--ech-domain", "--masque-sni", "--api-address", "--api-sni",
         "--api-host", "--tls-verify", "--gool-classic",
         "--validate-secs", "--startup-secs", "--reconnect-secs", "--dns",

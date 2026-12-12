@@ -12,8 +12,10 @@ import com.aras.client.dto.AetherEndpoint
 import com.aras.client.dto.entities.ProfileItem
 import com.aras.client.core.aether.AetherSniMode
 import com.aras.client.core.aether.MasqueSniManager
+import com.aras.client.enums.AetherAccessMethod
 import com.aras.client.enums.AetherProtocol
 import com.aras.client.enums.AetherIpVersion
+import com.aras.client.enums.AetherOpener
 import com.aras.client.enums.AetherPerf
 import com.aras.client.enums.AetherPsiphon
 import com.aras.client.enums.AetherTor
@@ -109,6 +111,7 @@ class ServerUiState(
     // Zero Trust: a team and the way in. The token fields are the three sign-in
     // methods the core takes, only one of them used at a time.
     aetherTeam: String = "",
+    aetherAccessMethod: String = AetherAccessMethod.NONE.type,
     aetherAccessEmail: String = "",
     aetherAccessId: String = "",
     aetherAccessSecret: String = "",
@@ -116,6 +119,12 @@ class ServerUiState(
     aetherGateway: Boolean = false,
     // Core-level settings that sit beside the app's own routing.
     aetherQuicV2: Boolean = true,
+    // aether 2.5: the HTTP/3 opener, the handshake helper abroad, gool's NAT64
+    // and the switch that skips the system-root checks.
+    aetherOpener: String = AetherOpener.AUTO.type,
+    aetherHandshakeVia: String = "",
+    aetherNat64: String = "",
+    aetherInsecure: Boolean = false,
     aetherGoolClassic: Boolean = false,
     aetherRouteBlock: String = "",
     aetherRouteDirect: String = "",
@@ -234,12 +243,17 @@ class ServerUiState(
     var aetherTorBridgeLines by mutableStateOf(aetherTorBridgeLines)
     var aetherTorRelays by mutableStateOf(aetherTorRelays)
     var aetherTeam by mutableStateOf(aetherTeam)
+    var aetherAccessMethod by mutableStateOf(aetherAccessMethod)
     var aetherAccessEmail by mutableStateOf(aetherAccessEmail)
     var aetherAccessId by mutableStateOf(aetherAccessId)
     var aetherAccessSecret by mutableStateOf(aetherAccessSecret)
     var aetherAccessToken by mutableStateOf(aetherAccessToken)
     var aetherGateway by mutableStateOf(aetherGateway)
     var aetherQuicV2 by mutableStateOf(aetherQuicV2)
+    var aetherOpener by mutableStateOf(aetherOpener)
+    var aetherHandshakeVia by mutableStateOf(aetherHandshakeVia)
+    var aetherNat64 by mutableStateOf(aetherNat64)
+    var aetherInsecure by mutableStateOf(aetherInsecure)
     var aetherGoolClassic by mutableStateOf(aetherGoolClassic)
     var aetherRouteBlock by mutableStateOf(aetherRouteBlock)
     var aetherRouteDirect by mutableStateOf(aetherRouteDirect)
@@ -364,7 +378,9 @@ class ServerUiState(
             aetherApiSni = aetherApiSni.nullIfBlank(),
             aetherApiHost = aetherApiHost.nullIfBlank(),
             aetherMasqueSni = aetherMasqueSni.nullIfBlank(),
-            aetherMasqueSniMode = if (AetherProtocol.fromString(aetherProtocol).overMasque) {
+            aetherMasqueSniMode = if (
+                AetherProtocol.fromString(aetherProtocol).usesMasqueCarrier(aetherGoolClassic)
+            ) {
                 aetherMasqueSniMode
             } else {
                 null
@@ -411,13 +427,53 @@ class ServerUiState(
                 else -> aetherTorRelays.takeUnless { it == "auto" || aetherTor == "off" }
             },
             aetherTeam = aetherTeam.nullIfBlank(),
-            aetherAccessEmail = aetherAccessEmail.nullIfBlank(),
-            aetherAccessId = aetherAccessId.nullIfBlank(),
-            aetherAccessSecret = aetherAccessSecret.nullIfBlank(),
-            aetherAccessToken = aetherAccessToken.nullIfBlank(),
+            // One way in at a time: the others are dropped, so a profile cannot
+            // carry a token beside the service pair it no longer uses.
+            aetherAccessEmail = if (aetherAccessMethod == AetherAccessMethod.EMAIL.type) {
+                aetherAccessEmail.nullIfBlank()
+            } else {
+                null
+            },
+            aetherAccessId = if (aetherAccessMethod == AetherAccessMethod.SERVICE_TOKEN.type) {
+                aetherAccessId.nullIfBlank()
+            } else {
+                null
+            },
+            aetherAccessSecret = if (aetherAccessMethod == AetherAccessMethod.SERVICE_TOKEN.type) {
+                aetherAccessSecret.nullIfBlank()
+            } else {
+                null
+            },
+            aetherAccessToken = if (aetherAccessMethod == AetherAccessMethod.TOKEN.type) {
+                aetherAccessToken.nullIfBlank()
+            } else {
+                null
+            },
             aetherGateway = aetherGateway.takeIf { it },
             // QUIC v2 is on unless the profile says no; the rest are off by default.
             aetherQuicV2 = aetherQuicV2.takeUnless { it },
+            aetherOpener = if (
+                AetherProtocol.fromString(aetherProtocol).usesMasqueCarrier(aetherGoolClassic)
+            ) {
+                AetherOpener.stored(aetherOpener)
+            } else {
+                null
+            },
+            aetherHandshakeVia = if (
+                AetherProtocol.fromString(aetherProtocol).usesMasqueCarrier(aetherGoolClassic)
+            ) {
+                aetherHandshakeVia.nullIfBlank()
+            } else {
+                null
+            },
+            aetherNat64 = if (AetherProtocol.fromString(aetherProtocol) == AetherProtocol.GOOL &&
+                !aetherGoolClassic
+            ) {
+                aetherNat64.nullIfBlank()
+            } else {
+                null
+            },
+            aetherInsecure = aetherInsecure.takeIf { it },
             aetherGoolClassic = aetherGoolClassic.takeIf { it },
             aetherRouteBlock = aetherRouteBlock.nullIfBlank(),
             aetherRouteDirect = aetherRouteDirect.nullIfBlank(),
@@ -548,12 +604,23 @@ class ServerUiState(
                 aetherTorBridgeLines = initialConfig.aetherTorBridgeLines ?: "",
                 aetherTorRelays = initialConfig.aetherTorRelays ?: "auto",
                 aetherTeam = initialConfig.aetherTeam ?: "",
+                aetherAccessMethod = when {
+                    !initialConfig.aetherAccessToken.isNullOrBlank() -> AetherAccessMethod.TOKEN.type
+                    !initialConfig.aetherAccessId.isNullOrBlank() &&
+                        !initialConfig.aetherAccessSecret.isNullOrBlank() -> AetherAccessMethod.SERVICE_TOKEN.type
+                    !initialConfig.aetherAccessEmail.isNullOrBlank() -> AetherAccessMethod.EMAIL.type
+                    else -> AetherAccessMethod.NONE.type
+                },
                 aetherAccessEmail = initialConfig.aetherAccessEmail ?: "",
                 aetherAccessId = initialConfig.aetherAccessId ?: "",
                 aetherAccessSecret = initialConfig.aetherAccessSecret ?: "",
                 aetherAccessToken = initialConfig.aetherAccessToken ?: "",
                 aetherGateway = initialConfig.aetherGateway == true,
                 aetherQuicV2 = initialConfig.aetherQuicV2 != false,
+                aetherOpener = AetherOpener.fromString(initialConfig.aetherOpener).type,
+                aetherHandshakeVia = initialConfig.aetherHandshakeVia ?: "",
+                aetherNat64 = initialConfig.aetherNat64 ?: "",
+                aetherInsecure = initialConfig.aetherInsecure == true,
                 aetherGoolClassic = initialConfig.aetherGoolClassic == true,
                 aetherRouteBlock = initialConfig.aetherRouteBlock ?: "",
                 aetherRouteDirect = initialConfig.aetherRouteDirect ?: "",

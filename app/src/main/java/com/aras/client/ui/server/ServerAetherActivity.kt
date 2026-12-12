@@ -41,10 +41,14 @@ import com.aras.client.core.aether.AetherIdentityStatus
 import com.aras.client.core.aether.MasqueSniManager
 import com.aras.client.core.aether.SniFamilyResult
 import com.aras.client.core.aether.SniTestResult
+import com.aras.client.enums.AetherAccessMethod
 import com.aras.client.enums.AetherIpVersion
+import com.aras.client.enums.AetherOpener
+import com.aras.client.enums.AetherPerf
 import com.aras.client.enums.AetherProtocol
 import com.aras.client.enums.AetherPsiphon
 import com.aras.client.enums.AetherTor
+import com.aras.client.enums.AetherTransport
 import com.aras.client.fmt.AetherFmt
 import com.aras.client.util.LogUtil
 import kotlinx.coroutines.Dispatchers
@@ -94,8 +98,10 @@ class ServerAetherActivity : BaseServerActivity() {
             CommonBasicFields(uiState)
 
             val protocol = AetherProtocol.fromString(uiState.aetherProtocol)
-            val overMasque = protocol.overMasque
+            val masqueCarrier = protocol.usesMasqueCarrier(uiState.aetherGoolClassic)
             val twoHops = protocol.twoHops
+            val overHttp3 = masqueCarrier &&
+                AetherTransport.fromString(uiState.aetherTransport) == AetherTransport.HTTP3
 
             // Exit node: the one profile the aether core dials out through,
             // or the direct exit. The list is the remarks of every profile
@@ -143,7 +149,7 @@ class ServerAetherActivity : BaseServerActivity() {
                 options = stringArrayResource(R.array.aether_ip_versions).toList(),
                 onValueChange = { uiState.aetherIpVersion = it },
             )
-            if (overMasque) {
+            if (masqueCarrier) {
                 FormDropdownField(
                     label = stringResource(R.string.server_lab_aether_transport),
                     value = uiState.aetherTransport,
@@ -167,6 +173,82 @@ class ServerAetherActivity : BaseServerActivity() {
                             ?.let { uiState.aetherFingerprint = fingerprintValues[it] }
                     },
                 )
+
+                // aether 2.5: what opens every HTTP/3 flow before the handshake.
+                // Auto sends both, and the scan learns which opener a network takes.
+                val openerEntries = stringArrayResource(R.array.aether_opener_entries).toList()
+                val openerValues = stringArrayResource(R.array.aether_opener_values).toList()
+                FormDropdownField(
+                    label = stringResource(R.string.aether_opener_label),
+                    value = openerEntries.getOrElse(
+                        openerValues.indexOf(uiState.aetherOpener)
+                    ) { openerEntries.first() },
+                    options = openerEntries,
+                    enabled = overHttp3,
+                    supportingText = if (overHttp3) {
+                        stringResource(R.string.aether_opener_hint)
+                    } else {
+                        stringResource(R.string.aether_needs_http3)
+                    },
+                    onValueChange = { picked ->
+                        openerEntries.indexOf(picked).takeIf { it >= 0 }
+                            ?.let { uiState.aetherOpener = openerValues[it] }
+                    },
+                )
+                // The QUIC v2 packet is sent by default; it is the auto opener that
+                // can leave it out, so the switch only means something there.
+                if (overHttp3 && AetherOpener.fromString(uiState.aetherOpener) == AetherOpener.AUTO) {
+                    FormToggleField(
+                        label = stringResource(R.string.aether_quic_v2),
+                        checked = uiState.aetherQuicV2,
+                        onCheckedChange = { uiState.aetherQuicV2 = it },
+                    )
+                }
+
+                // aether 2.5: the HTTP/3 handshake goes through a helper abroad and
+                // the connection moves back to this line, so the exit stays there.
+                FormTextField(
+                    label = stringResource(R.string.aether_handshake_via_label),
+                    value = uiState.aetherHandshakeVia,
+                    onValueChange = { uiState.aetherHandshakeVia = it },
+                    enabled = overHttp3 && AetherIpVersion.fromString(uiState.aetherIpVersion) != AetherIpVersion.V6,
+                    placeholder = stringResource(R.string.aether_handshake_via_hint),
+                )
+                if (!overHttp3 || AetherIpVersion.fromString(uiState.aetherIpVersion) == AetherIpVersion.V6) {
+                    Text(
+                        stringResource(R.string.aether_handshake_via_needs_h3_v4),
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                // The ClientHello is split on the HTTP/2 transport only.
+                if (!overHttp3) {
+                    FormToggleField(
+                        label = stringResource(R.string.aether_fragment_toggle),
+                        checked = uiState.aetherFragment,
+                        onCheckedChange = { uiState.aetherFragment = it },
+                    )
+                    if (uiState.aetherFragment) {
+                        FormTextField(
+                            label = stringResource(R.string.aether_fragment_size),
+                            value = uiState.aetherFragmentSize,
+                            onValueChange = { uiState.aetherFragmentSize = it },
+                        )
+                        FormTextField(
+                            label = stringResource(R.string.aether_fragment_delay),
+                            value = uiState.aetherFragmentDelay,
+                            onValueChange = { uiState.aetherFragmentDelay = it },
+                        )
+                        Text(
+                            stringResource(R.string.aether_fragment_range),
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
 
             if (twoHops) {
@@ -181,6 +263,24 @@ class ServerAetherActivity : BaseServerActivity() {
                     uiState.aetherWiwInner,
                     { uiState.aetherWiwInner = it }
                 )
+                if (protocol == AetherProtocol.GOOL) {
+                    // aether 2.5 moved gool's inner hop to a public NAT64, which is
+                    // what gives the tunnel a different exit country. The older
+                    // classic gool nests WireGuard in WireGuard and has no NAT64.
+                    FormToggleField(
+                        label = stringResource(R.string.aether_gool_classic),
+                        checked = uiState.aetherGoolClassic,
+                        onCheckedChange = { uiState.aetherGoolClassic = it },
+                    )
+                    if (!uiState.aetherGoolClassic) {
+                        FormTextField(
+                            label = stringResource(R.string.aether_nat64_label),
+                            value = uiState.aetherNat64,
+                            onValueChange = { uiState.aetherNat64 = it },
+                            placeholder = stringResource(R.string.aether_nat64_hint),
+                        )
+                    }
+                }
             }
 
             if (protocol == AetherProtocol.MASQUE) {
@@ -253,6 +353,8 @@ class ServerAetherActivity : BaseServerActivity() {
 
             AetherCarriersSection(uiState, scope)
 
+            AetherAdvancedSection(uiState)
+
             AetherIdentitySection(uiState, scope)
         }
     }
@@ -282,14 +384,25 @@ class ServerAetherActivity : BaseServerActivity() {
         // The SNI selector is only meaningful on the MASQUE carriers, and the core
         // refuses anything that is not a domain name. Catch it here rather than at
         // connect time, where the core would stop on its own.
-        if (AetherProtocol.fromString(config.aetherProtocol).overMasque) {
+        if (AetherProtocol.fromString(config.aetherProtocol).usesMasqueCarrier(config.aetherGoolClassic)) {
             val sni = config.aetherMasqueSni?.nullIfBlank()
             val sniMode = MasqueSniManager.modeOf(config)
             if ((sniMode == AetherSniMode.CUSTOM || sniMode == AetherSniMode.MANUAL) && sni == null) {
                 toastError(R.string.masque_sni_invalid)
                 return false
             }
-            if (sni != null && !MasqueSniManager.isValid(sni)) {
+            if (sni != null) {
+                val valid = if (sniMode == AetherSniMode.LIST) {
+                    MasqueSniManager.isValidList(sni)
+                } else {
+                    MasqueSniManager.isValid(sni)
+                }
+                if (!valid) {
+                    toastError(R.string.masque_sni_invalid)
+                    return false
+                }
+            }
+            if (sniMode == AetherSniMode.LIST && sni == null) {
                 toastError(R.string.masque_sni_invalid)
                 return false
             }
@@ -340,6 +453,21 @@ class ServerAetherActivity : BaseServerActivity() {
                 toastError(R.string.server_lab_carrier_region_bad)
                 return false
             }
+
+            AetherFmt.Problem.INVALID_HANDSHAKE_VIA -> {
+                toastError(R.string.aether_handshake_via_bad)
+                return false
+            }
+
+            AetherFmt.Problem.INVALID_NAT64 -> {
+                toastError(R.string.aether_nat64_bad)
+                return false
+            }
+
+            AetherFmt.Problem.INVALID_SNI -> {
+                toastError(R.string.masque_sni_invalid)
+                return false
+            }
         }
         return true
     }
@@ -356,6 +484,8 @@ class ServerAetherActivity : BaseServerActivity() {
         val psiphon = AetherPsiphon.fromString(state.aetherPsiphon)
         val tor = AetherTor.fromString(state.aetherTor)
         val overMasque = AetherProtocol.fromString(state.aetherProtocol).overMasque
+        val masqueCarrier =
+            AetherProtocol.fromString(state.aetherProtocol).usesMasqueCarrier(state.aetherGoolClassic)
 
         FormDropdownField(
             label = stringResource(R.string.server_lab_aether_psiphon),
@@ -402,9 +532,10 @@ class ServerAetherActivity : BaseServerActivity() {
             )
         }
 
-        // aether 2.3 on the MASQUE carrier: the name the handshakes put in their
-        // ClientHello, and Encrypted Client Hello with its lookup settings.
-        if (overMasque) {
+        // aether 2.3 on the MASQUE carrier (and aether 2.5's gool, whose outer hop is
+        // one): the name the handshakes put in their ClientHello, and Encrypted Client
+        // Hello with its lookup settings.
+        if (masqueCarrier) {
             MasqueSniSection(state, scope)
             FormToggleField(
                 label = stringResource(R.string.server_lab_aether_ech),
@@ -467,6 +598,196 @@ class ServerAetherActivity : BaseServerActivity() {
     }
 
     /**
+     * The core settings the editor used to carry through a link but never show: the
+     * routing lists, the upstream proxy and the timers, the validation switches, the
+     * resource profile, SO_MARK and Zero Trust. aether 2.5 adds --insecure here.
+     */
+    @Composable
+    private fun AetherAdvancedSection(state: ServerUiState) {
+        val perfEntries = stringArrayResource(R.array.aether_perf_entries).toList()
+        val perfValues = stringArrayResource(R.array.aether_perf_values).toList()
+        val accessChoices = listOf(
+            AetherAccessMethod.NONE to stringResource(R.string.aether_access_none),
+            AetherAccessMethod.EMAIL to stringResource(R.string.aether_access_email),
+            AetherAccessMethod.SERVICE_TOKEN to stringResource(R.string.aether_access_service),
+            AetherAccessMethod.TOKEN to stringResource(R.string.aether_access_token),
+        )
+
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    stringResource(R.string.aether_section_advanced),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Spacer(Modifier.height(8.dp))
+
+                Text(
+                    stringResource(R.string.aether_group_routing),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                FormTextField(
+                    label = stringResource(R.string.aether_route_block),
+                    value = state.aetherRouteBlock,
+                    onValueChange = { state.aetherRouteBlock = it },
+                    placeholder = stringResource(R.string.aether_route_hint),
+                )
+                FormTextField(
+                    label = stringResource(R.string.aether_route_direct),
+                    value = state.aetherRouteDirect,
+                    onValueChange = { state.aetherRouteDirect = it },
+                    placeholder = stringResource(R.string.aether_route_hint),
+                )
+                FormTextField(
+                    label = stringResource(R.string.aether_upstream_label),
+                    value = state.aetherUpstream,
+                    onValueChange = { state.aetherUpstream = it },
+                    placeholder = stringResource(R.string.aether_upstream_hint),
+                )
+                FormTextField(
+                    label = stringResource(R.string.aether_mark_label),
+                    value = state.aetherMark,
+                    onValueChange = { state.aetherMark = it },
+                    placeholder = stringResource(R.string.aether_mark_hint),
+                    keyboardType = KeyboardType.Number,
+                )
+
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    stringResource(R.string.aether_group_core),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                FormTextField(
+                    label = stringResource(R.string.aether_keepalive_label),
+                    value = state.aetherKeepalive,
+                    onValueChange = { state.aetherKeepalive = it },
+                    keyboardType = KeyboardType.Number,
+                )
+                FormTextField(
+                    label = stringResource(R.string.aether_startup_label),
+                    value = state.aetherStartupSecs,
+                    onValueChange = { state.aetherStartupSecs = it },
+                    keyboardType = KeyboardType.Number,
+                )
+                FormTextField(
+                    label = stringResource(R.string.aether_validate_label),
+                    value = state.aetherValidateSecs,
+                    onValueChange = { state.aetherValidateSecs = it },
+                    keyboardType = KeyboardType.Number,
+                )
+                FormTextField(
+                    label = stringResource(R.string.aether_reconnect_label),
+                    value = state.aetherReconnectSecs,
+                    onValueChange = { state.aetherReconnectSecs = it },
+                    keyboardType = KeyboardType.Number,
+                )
+
+                FormDropdownField(
+                    label = stringResource(R.string.aether_perf_label),
+                    value = perfEntries.getOrElse(
+                        perfValues.indexOf(state.aetherPerf)
+                    ) { perfEntries.first() },
+                    options = perfEntries,
+                    onValueChange = { picked ->
+                        perfEntries.indexOf(picked).takeIf { it >= 0 }
+                            ?.let { state.aetherPerf = perfValues[it] }
+                    },
+                )
+
+                FormToggleField(
+                    label = stringResource(R.string.aether_no_data_check),
+                    checked = state.aetherNoDataCheck,
+                    onCheckedChange = { state.aetherNoDataCheck = it },
+                )
+                FormToggleField(
+                    label = stringResource(R.string.aether_no_profile_retry),
+                    checked = state.aetherNoProfileRetry,
+                    onCheckedChange = { state.aetherNoProfileRetry = it },
+                )
+                FormToggleField(
+                    label = stringResource(R.string.aether_tls_verify),
+                    checked = state.aetherTlsVerify,
+                    onCheckedChange = { state.aetherTlsVerify = it },
+                )
+                FormToggleField(
+                    label = stringResource(R.string.aether_insecure_label),
+                    checked = state.aetherInsecure,
+                    onCheckedChange = { state.aetherInsecure = it },
+                )
+                Text(
+                    stringResource(R.string.aether_insecure_hint),
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                Spacer(Modifier.height(16.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(16.dp))
+
+                Text(
+                    stringResource(R.string.aether_zero_trust),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                FormTextField(
+                    label = stringResource(R.string.aether_team_label),
+                    value = state.aetherTeam,
+                    onValueChange = { state.aetherTeam = it },
+                    placeholder = stringResource(R.string.aether_team_hint),
+                )
+                if (state.aetherTeam.isNotBlank()) {
+                    val accessLabel = accessChoices.firstOrNull {
+                        it.first.type == state.aetherAccessMethod
+                    }?.second ?: accessChoices.first().second
+                    FormDropdownField(
+                        label = stringResource(R.string.aether_access_method),
+                        value = accessLabel,
+                        options = accessChoices.map { it.second },
+                        onValueChange = { picked ->
+                            accessChoices.firstOrNull { it.second == picked }
+                                ?.let { state.aetherAccessMethod = it.first.type }
+                        },
+                    )
+                    when (AetherAccessMethod.fromString(state.aetherAccessMethod)) {
+                        AetherAccessMethod.NONE -> Unit
+
+                        AetherAccessMethod.EMAIL -> FormTextField(
+                            label = stringResource(R.string.aether_access_email_label),
+                            value = state.aetherAccessEmail,
+                            onValueChange = { state.aetherAccessEmail = it },
+                        )
+
+                        AetherAccessMethod.SERVICE_TOKEN -> {
+                            FormTextField(
+                                label = stringResource(R.string.aether_access_id_label),
+                                value = state.aetherAccessId,
+                                onValueChange = { state.aetherAccessId = it },
+                            )
+                            FormTextField(
+                                label = stringResource(R.string.aether_access_secret_label),
+                                value = state.aetherAccessSecret,
+                                onValueChange = { state.aetherAccessSecret = it },
+                            )
+                        }
+
+                        AetherAccessMethod.TOKEN -> FormTextField(
+                            label = stringResource(R.string.aether_access_token_label),
+                            value = state.aetherAccessToken,
+                            onValueChange = { state.aetherAccessToken = it },
+                        )
+                    }
+                    FormToggleField(
+                        label = stringResource(R.string.aether_gateway_toggle),
+                        checked = state.aetherGateway,
+                        onCheckedChange = { state.aetherGateway = it },
+                    )
+                }
+            }
+        }
+    }
+
+    /**
      * The MASQUE SNI manager: the mode, the name, and a test that proves the name over
      * real tunnel traffic rather than a DNS answer or a bare TLS handshake.
      *
@@ -502,6 +823,7 @@ class ServerAetherActivity : BaseServerActivity() {
             AetherSniMode.AUTO to stringResource(R.string.masque_sni_mode_auto),
             AetherSniMode.MANUAL to stringResource(R.string.masque_sni_mode_manual),
             AetherSniMode.CUSTOM to stringResource(R.string.masque_sni_mode_custom),
+            AetherSniMode.LIST to stringResource(R.string.masque_sni_mode_list),
         )
         val modeLabel = modeChoices.firstOrNull { it.first == mode }?.second ?: modeChoices.first().second
 
@@ -534,7 +856,9 @@ class ServerAetherActivity : BaseServerActivity() {
         fun runTest(label: String, sni: String) {
             if (busy != null) return
             val profile = state.toProfileItem(initialConfig)
-            if (!AetherProtocol.fromString(profile.aetherProtocol).overMasque) {
+            if (!AetherProtocol.fromString(profile.aetherProtocol)
+                    .usesMasqueCarrier(profile.aetherGoolClassic)
+            ) {
                 status = context.getString(R.string.masque_sni_need_masque)
                 return
             }
@@ -579,7 +903,9 @@ class ServerAetherActivity : BaseServerActivity() {
                         status = context.getString(R.string.masque_sni_stopped)
                     } else {
                         applyResult(result)
-                        if (result.success && mode != AetherSniMode.DEFAULT) {
+                        // A list keeps its names: a single passing name does not
+                        // narrow what the profile sends.
+                        if (result.success && mode != AetherSniMode.DEFAULT && mode != AetherSniMode.LIST) {
                             state.aetherMasqueSni = name
                             persistSelection()
                         }
@@ -591,7 +917,9 @@ class ServerAetherActivity : BaseServerActivity() {
         fun runScan() {
             if (busy != null) return
             val profile = state.toProfileItem(initialConfig)
-            if (!AetherProtocol.fromString(profile.aetherProtocol).overMasque) {
+            if (!AetherProtocol.fromString(profile.aetherProtocol)
+                    .usesMasqueCarrier(profile.aetherGoolClassic)
+            ) {
                 status = context.getString(R.string.masque_sni_need_masque)
                 return
             }
@@ -647,16 +975,18 @@ class ServerAetherActivity : BaseServerActivity() {
                         elapsed = null
                         status = context.getString(R.string.masque_sni_stopped)
                     } else if (winner != null) {
-                        state.aetherMasqueSni = winner.sni
                         // A scan in Default or Auto is the automatic selection; in Manual
                         // and Custom it is the user testing and picking a name, so their
-                        // mode stays as they set it.
-                        if (mode == AetherSniMode.AUTO || mode == AetherSniMode.DEFAULT) {
-                            state.aetherMasqueSniMode = AetherSniMode.AUTO.type
+                        // mode stays as they set it. A list is left whole.
+                        if (mode != AetherSniMode.LIST) {
+                            state.aetherMasqueSni = winner.sni
+                            if (mode == AetherSniMode.AUTO || mode == AetherSniMode.DEFAULT) {
+                                state.aetherMasqueSniMode = AetherSniMode.AUTO.type
+                            }
+                            persistSelection()
                         }
                         applyResult(winner)
                         status = context.getString(R.string.masque_sni_scan_found, winner.sni)
-                        persistSelection()
                     } else {
                         status = context.getString(R.string.masque_sni_scan_none)
                     }
@@ -739,14 +1069,41 @@ class ServerAetherActivity : BaseServerActivity() {
                             )
                         }
                     }
+
+                    AetherSniMode.LIST -> {
+                        // aether 2.5 lets the core choose among a comma list during
+                        // its scan; the profile sends the whole list.
+                        FormTextField(
+                            label = stringResource(R.string.masque_sni_list_label),
+                            value = state.aetherMasqueSni,
+                            onValueChange = { state.aetherMasqueSni = it },
+                            placeholder = stringResource(R.string.masque_sni_names_hint),
+                        )
+                        if (state.aetherMasqueSni.isNotBlank() &&
+                            !MasqueSniManager.isValidList(state.aetherMasqueSni)
+                        ) {
+                            Text(
+                                stringResource(R.string.masque_sni_invalid),
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
                 }
 
-                val testName = if (mode == AetherSniMode.DEFAULT) {
-                    MasqueSniManager.DEFAULT_SNI
-                } else {
-                    state.aetherMasqueSni
+                val testName = when (mode) {
+                    AetherSniMode.DEFAULT -> MasqueSniManager.DEFAULT_SNI
+                    AetherSniMode.LIST -> MasqueSniManager.normalizeList(state.aetherMasqueSni)
+                        ?.split(',')?.firstOrNull().orEmpty()
+
+                    else -> state.aetherMasqueSni
                 }
-                val active = testName.ifBlank { "—" }
+                val active = if (mode == AetherSniMode.LIST) {
+                    state.aetherMasqueSni.ifBlank { "—" }
+                } else {
+                    testName.ifBlank { "—" }
+                }
                 Spacer(Modifier.height(4.dp))
                 Text(
                     stringResource(R.string.masque_sni_active, active),

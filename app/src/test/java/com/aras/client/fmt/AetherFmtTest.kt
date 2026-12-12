@@ -1,6 +1,7 @@
 package com.aras.client.fmt
 
 import android.util.Log
+import com.aras.client.core.aether.AetherSniMode
 import com.aras.client.dto.AetherEndpoint
 import com.aras.client.dto.AetherRange
 import com.aras.client.enums.AetherIpVersion
@@ -447,11 +448,70 @@ class AetherFmtTest {
             "gateway", "route_block", "route_direct", "upstream", "keepalive",
             "startup_secs", "validate_secs", "reconnect_secs", "mark", "perf",
             "quic_v2", "gool_classic", "no_data_check", "no_profile_retry", "tls_verify",
+            "opener", "handshake_via", "nat64", "insecure",
         ).forEach { key ->
             assertTrue("$key should not be written when it is at its default: $uri", "$key=" !in uri)
         }
         // QUIC v2 is on unless the link says no; a missing field is not an off.
         assertNull(config.aetherQuicV2)
         assertEquals(AetherPerf.AUTO.type, AetherPerf.fromString(config.aetherPerf).type)
+    }
+
+    @Test
+    fun `carries the aether 2_5 fields through a round trip`() {
+        val link = "aether://198.51.100.7:443?protocol=masque&scan=balanced&ip=v4&transport=h3" +
+            "&opener=stun&handshake_via=DE&masque_sni_mode=list" +
+            "&masque_sni=grok.com%2Cchatgpt.com&insecure=1#openers"
+
+        val config = AetherFmt.parse(link)!!
+        assertEquals("stun", config.aetherOpener)
+        assertEquals("DE", config.aetherHandshakeVia)
+        assertEquals(true, config.aetherInsecure)
+        assertEquals(AetherSniMode.LIST.type, config.aetherMasqueSniMode)
+        assertEquals("grok.com,chatgpt.com", config.aetherMasqueSni)
+        assertNull(AetherFmt.normalize(config))
+        assertEquals(link.removePrefix(SCHEME), AetherFmt.toUri(config))
+
+        // gool's NAT64 path is part of the gool link alone.
+        val gool = AetherFmt.parse("aether://198.51.100.7:443?protocol=gool&ip=v4&nat64=NL%2CGB")!!
+        assertEquals("NL,GB", gool.aetherNat64)
+        assertNull(AetherFmt.normalize(gool))
+        assertTrue("nat64=NL%2CGB" in AetherFmt.toUri(gool))
+    }
+
+    @Test
+    fun `normalizing refuses a handshake helper the core cannot reach`() {
+        // The helper moves an HTTP/3 handshake, so HTTP/2 and an IPv6 gateway are out.
+        val onH2 = AetherFmt.parse(
+            "aether://198.51.100.7:443?protocol=masque&ip=v4&transport=h2&handshake_via=DE",
+        )!!
+        assertEquals(AetherFmt.Problem.INVALID_HANDSHAKE_VIA, AetherFmt.normalize(onH2))
+
+        val onV6 = AetherFmt.parse(
+            "aether://198.51.100.7:443?protocol=masque&ip=v6&transport=h3&handshake_via=DE",
+        )!!
+        assertEquals(AetherFmt.Problem.INVALID_HANDSHAKE_VIA, AetherFmt.normalize(onV6))
+
+        val malformed = AetherFmt.parse(
+            "aether://198.51.100.7:443?protocol=masque&ip=v4&transport=h3&handshake_via=Germany",
+        )!!
+        assertEquals(AetherFmt.Problem.INVALID_HANDSHAKE_VIA, AetherFmt.normalize(malformed))
+    }
+
+    @Test
+    fun `normalizing refuses a NAT64 the core does not know`() {
+        val unknown = AetherFmt.parse("aether://198.51.100.7:443?protocol=gool&ip=v4&nat64=ZZ")!!
+        assertEquals(AetherFmt.Problem.INVALID_NAT64, AetherFmt.normalize(unknown))
+
+        // A /96 of one's own is accepted and canonicalised; "auto" and "off" are words.
+        val prefix = AetherFmt.parse(
+            "aether://198.51.100.7:443?protocol=gool&ip=v4&nat64=2a00%3A1098%3A2b%3A%3A1%3A0%3A0",
+        )!!
+        assertNull(AetherFmt.normalize(prefix))
+        assertEquals("2A00:1098:2B::1:0:0/96", prefix.aetherNat64)
+
+        val off = AetherFmt.parse("aether://198.51.100.7:443?protocol=gool&ip=v4&nat64=off")!!
+        assertNull(AetherFmt.normalize(off))
+        assertEquals("off", off.aetherNat64)
     }
 }

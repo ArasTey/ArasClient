@@ -343,7 +343,20 @@ class AetherCoreManagerTest {
                 10819,
             ).valueOf("--masque-sni"),
         )
-        // No other carrier's TLS is touched.
+        // aether 2.5's plain gool carries WireGuard inside MASQUE, so its outer
+        // handshake takes the name. The classic gool nests WireGuard in WireGuard
+        // and has no MASQUE hop, and wg has none either.
+        assertEquals(
+            "chatgpt.com",
+            argumentsOf(
+                profile {
+                    aetherProtocol = "gool"
+                    aetherMasqueSniMode = "manual"
+                    aetherMasqueSni = "chatgpt.com"
+                },
+                10819,
+            ).valueOf("--masque-sni"),
+        )
         for (carrier in listOf("wg", "gool")) {
             assertNull(
                 argumentsOf(
@@ -351,11 +364,80 @@ class AetherCoreManagerTest {
                         aetherProtocol = carrier
                         aetherMasqueSniMode = "manual"
                         aetherMasqueSni = "chatgpt.com"
+                        if (carrier == "gool") aetherGoolClassic = true
                     },
                     10819,
                 ).valueOf("--masque-sni"),
             )
         }
+
+        // aether 2.5's LIST sends the names it holds, in order, as --masque-sni.
+        assertEquals(
+            "grok.com,chatgpt.com",
+            argumentsOf(
+                profile {
+                    aetherProtocol = "masque"
+                    aetherMasqueSniMode = "list"
+                    aetherMasqueSni = "grok.com, chatgpt.com"
+                },
+                10819,
+            ).valueOf("--masque-sni"),
+        )
+    }
+
+    @Test
+    fun `the aether 2_5 options reach the core only where they apply`() {
+        // The opener and the handshake helper move an HTTP/3 handshake alone.
+        val h3 = argumentsOf(
+            profile {
+                aetherProtocol = "masque"
+                aetherTransport = "h3"
+                aetherOpener = "stun"
+                aetherHandshakeVia = "DE"
+                aetherInsecure = true
+            },
+            10819,
+        )
+        assertEquals("stun", h3.valueOf("--opener"))
+        assertEquals("DE", h3.valueOf("--handshake-via"))
+        assertTrue("--insecure" in h3)
+
+        // AUTO leaves the opener to the core; an IPv6 gateway or HTTP/2 drops the helper.
+        val auto = argumentsOf(
+            profile { aetherProtocol = "masque"; aetherTransport = "h3"; aetherOpener = "auto"; aetherHandshakeVia = "DE" },
+            10819,
+        )
+        assertNull(auto.valueOf("--opener"))
+        assertEquals("DE", auto.valueOf("--handshake-via"))
+
+        val h2 = argumentsOf(
+            profile { aetherProtocol = "masque"; aetherTransport = "h2"; aetherOpener = "stun"; aetherHandshakeVia = "DE" },
+            10819,
+        )
+        assertNull(h2.valueOf("--opener"))
+        assertNull(h2.valueOf("--handshake-via"))
+
+        val v6 = argumentsOf(
+            profile { aetherProtocol = "masque"; aetherTransport = "h3"; aetherIpVersion = "v6"; aetherHandshakeVia = "DE" },
+            10819,
+        )
+        assertNull(v6.valueOf("--handshake-via"))
+
+        // gool's NAT64 belongs to gool; auto is the core's own choice and stays out.
+        val gool = argumentsOf(
+            profile { aetherProtocol = "gool"; aetherNat64 = "NL,GB"; aetherTransport = "h3"; aetherOpener = "off" },
+            10819,
+        )
+        assertEquals("NL,GB", gool.valueOf("--nat64"))
+        // Its outer hop is MASQUE over HTTP/3, so the opener still applies.
+        assertEquals("off", gool.valueOf("--opener"))
+
+        assertNull(
+            argumentsOf(profile { aetherProtocol = "gool"; aetherNat64 = "auto" }, 10819).valueOf("--nat64"),
+        )
+        assertNull(
+            argumentsOf(profile { aetherProtocol = "masque"; aetherNat64 = "NL" }, 10819).valueOf("--nat64"),
+        )
     }
 
     @Test

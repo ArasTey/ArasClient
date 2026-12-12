@@ -13,7 +13,7 @@ import java.util.Locale
  * both transports, HTTP/3 and HTTP/2.
  */
 enum class AetherSniMode(val type: String) {
-    /** Send nothing, so the core keeps www.cloudflare.com. */
+    /** Send nothing, so the core keeps its own list: www.cloudflare.com first, then a few more (aether 2.5). */
     DEFAULT("default"),
 
     /** Try the list over real tunnel traffic and keep the first name that works. */
@@ -23,7 +23,10 @@ enum class AetherSniMode(val type: String) {
     MANUAL("manual"),
 
     /** One domain the user typed. */
-    CUSTOM("custom");
+    CUSTOM("custom"),
+
+    /** A comma-separated list the core chooses among, aether 2.5's --masque-sni list. */
+    LIST("list");
 
     companion object {
         fun fromString(type: String?): AetherSniMode =
@@ -138,6 +141,25 @@ object MasqueSniManager {
     fun isValid(value: String?): Boolean = normalize(value) != null
 
     /**
+     * The canonical form of a comma-separated name list (aether 2.5's --masque-sni
+     * list), or null when the core would refuse it. An empty entry and the word
+     * `auto` inside a list are refused, as aether refuses them.
+     */
+    fun normalizeList(value: String?): String? {
+        val parts = value?.split(',') ?: return null
+        if (parts.isEmpty()) return null
+        val names = parts.map { part ->
+            val trimmed = part.trim()
+            if (trimmed.equals("auto", ignoreCase = true)) return null
+            normalize(trimmed) ?: return null
+        }
+        return names.distinct().joinToString(",")
+    }
+
+    /** Whether [value] is a name list the core accepts. */
+    fun isValidList(value: String?): Boolean = normalizeList(value) != null
+
+    /**
      * How [profile] selects its SNI. A profile written before the mode existed keeps
      * its name as a manual selection; one with no name uses the core's default.
      */
@@ -145,21 +167,24 @@ object MasqueSniManager {
         profile.aetherMasqueSniMode?.let(AetherSniMode::fromString)
             ?: if (profile.aetherMasqueSni.isNullOrBlank()) AetherSniMode.DEFAULT else AetherSniMode.MANUAL
 
-    /** The name this profile actually sends, or null when it sends the core's default. */
+    /** The name or list this profile actually sends, or null when it sends the core's default. */
     fun activeSni(profile: ProfileItem): String? = when (modeOf(profile)) {
         AetherSniMode.DEFAULT -> null
+        AetherSniMode.LIST -> normalizeList(profile.aetherMasqueSni)
         else -> normalize(profile.aetherMasqueSni)
     }
 
     /**
      * The names AUTO tries, in order: the saved winner first, then the rest of the
-     * pool. MANUAL and CUSTOM have exactly one candidate, and DEFAULT has none.
+     * pool. MANUAL and CUSTOM have exactly one candidate, LIST the names it holds,
+     * and DEFAULT has none.
      */
     fun candidates(profile: ProfileItem, pool: List<String> = loadList()): List<String> {
         val saved = normalize(profile.aetherMasqueSni)
         return when (modeOf(profile)) {
             AetherSniMode.AUTO -> (listOfNotNull(saved) + pool).distinct()
             AetherSniMode.MANUAL, AetherSniMode.CUSTOM -> listOfNotNull(saved)
+            AetherSniMode.LIST -> normalizeList(profile.aetherMasqueSni)?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
             AetherSniMode.DEFAULT -> emptyList()
         }
     }

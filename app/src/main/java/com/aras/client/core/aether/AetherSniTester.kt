@@ -425,8 +425,10 @@ object AetherSniTester {
         if (run.stopped) return stopped(sni)
         val name = MasqueSniManager.normalize(sni)
             ?: return failed(sni, "The SNI is not a valid domain name")
-        if (!AetherProtocol.fromString(profile.aetherProtocol).overMasque) {
-            return failed(sni, "SNI selection applies to MASQUE and MIM only")
+        if (!AetherProtocol.fromString(profile.aetherProtocol)
+                .usesMasqueCarrier(profile.aetherGoolClassic)
+        ) {
+            return failed(sni, "SNI selection applies to MASQUE, MIM and gool only")
         }
         if (AetherCoreManager.running() != null) {
             return failed(sni, "Disconnect the VPN before testing SNI")

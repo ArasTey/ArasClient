@@ -9,6 +9,7 @@ import com.aras.client.dto.entities.ProfileItem
 import com.aras.client.enums.AetherFingerprint
 import com.aras.client.enums.AetherIpVersion
 import com.aras.client.enums.AetherObfuscation
+import com.aras.client.enums.AetherOpener
 import com.aras.client.enums.AetherPerf
 import com.aras.client.enums.AetherPsiphon
 import com.aras.client.enums.AetherPsiphonCdnSet
@@ -136,6 +137,13 @@ object AetherCoreManager {
     const val TRANSPORT_BINARY_NAME = "liblyrebird.so"
 
     const val PSIPHON_BIN_ENV = "AETHER_PSIPHON_BIN"
+    /**
+     * Where aether 2.5 finds a carrier it was not told a path for: it looks for
+     * libpsiphon.so, libpsiphon-tunnel-core.so and liblyrebird.so there before the
+     * writable directories. The app names both paths itself, so this only covers a
+     * profile whose explicit path was dropped.
+     */
+    const val NATIVE_LIB_DIR_ENV = "AETHER_NATIVE_LIB_DIR"
     const val TOR_PT_ENV = "AETHER_TOR_PT"
     const val CERT_DIR_ENV = "SSL_CERT_DIR"
     const val PSIPHON_DIR_ENV = "AETHER_PSIPHON_DIR"
@@ -237,6 +245,9 @@ object AetherCoreManager {
         logLevel: String = DEFAULT_LOG_LEVEL,
     ): List<String> {
         val protocol = AetherProtocol.fromString(profile.aetherProtocol)
+        // aether 2.5's gool carries WireGuard inside MASQUE; the classic one nests it
+        // in WireGuard. Every MASQUE option below acts on that outer hop alone.
+        val masqueCarrier = protocol.usesMasqueCarrier(profile.aetherGoolClassic)
         // A scan looks for WARP endpoints from where the session will look: a carrier
         // around the tunnel stays, one inside it has no part in a scan.
         // A Psiphon or Tor profile is the carrier alone, so it never scans: there is
@@ -330,7 +341,9 @@ object AetherCoreManager {
                 ?: settingValue(profile.aetherUpstream)
             upstream?.let { addAll(listOf("--upstream", it)) }
 
-            if (protocol.overMasque &&
+            val overHttp3 = masqueCarrier &&
+                AetherTransport.fromString(profile.aetherTransport) == AetherTransport.HTTP3
+            if (masqueCarrier &&
                 AetherTransport.fromString(profile.aetherTransport) == AetherTransport.HTTP2
             ) {
                 add("--h2")
@@ -342,22 +355,48 @@ object AetherCoreManager {
                         ?.let { addAll(listOf("--fragment-delay", it.toString())) }
                 }
             }
+            // aether 2.5: what opens every HTTP/3 flow before the noise and the
+            // handshake; AUTO is the core's own choice and needs no word. The QUIC v2
+            // switch below only matters while AUTO is in charge.
+            if (overHttp3) {
+                AetherOpener.fromString(profile.aetherOpener)
+                    .takeUnless { it == AetherOpener.AUTO }
+                    ?.let { addAll(listOf("--opener", it.type)) }
+                // aether 2.5: the HTTP/3 handshake goes through a helper abroad and the
+                // connection moves to this line, so the exit stays in the helper's
+                // country. TCP cannot change its address, and an IPv6 gateway is not
+                // what psiphon or the proxy reaches, so the core refuses --h2 and -6.
+                if (AetherIpVersion.fromString(profile.aetherIpVersion) != AetherIpVersion.V6) {
+                    settingValue(profile.aetherHandshakeVia)
+                        ?.let { addAll(listOf("--handshake-via", it)) }
+                }
+            }
             // Encrypted Client Hello hides the server name of the MASQUE handshake.
             // aether 2.3: the key lookup and the name inside the encrypted hello
             // are configurable; an explicit key stays a job for the raw command.
-            if (protocol.overMasque && profile.aetherEch == true) {
+            if (masqueCarrier && profile.aetherEch == true) {
                 addAll(listOf("--ech", "auto"))
                 settingValue(profile.aetherEchDns)?.let { addAll(listOf("--ech-dns", it)) }
                 settingValue(profile.aetherEchDomain)?.let { addAll(listOf("--ech-domain", it)) }
             }
             // aether 2.3: the name the MASQUE handshakes put in their ClientHello
             // (the :authority of the CONNECT stays cloudflareaccess.com). DEFAULT
-            // leaves the option out, so the core sends www.cloudflare.com; AUTO,
-            // MANUAL and CUSTOM send the stored name. The option exists only on the
+            // leaves the option out, so the core keeps its own name list; AUTO,
+            // MANUAL and CUSTOM send the stored name, and LIST sends a comma list
+            // the core chooses among (aether 2.5). The option exists only on the
             // MASQUE carriers, so no other protocol's TLS is touched.
-            if (protocol.overMasque && MasqueSniManager.modeOf(profile) != AetherSniMode.DEFAULT) {
-                settingValue(profile.aetherMasqueSni)
+            if (masqueCarrier) {
+                MasqueSniManager.activeSni(profile)
+                    ?.let(::settingValue)
                     ?.let { addAll(listOf("--masque-sni", it)) }
+            }
+            // aether 2.5: gool reaches its WireGuard hop through a public NAT64 and
+            // comes out in that NAT64's country. AUTO is the core's own choice; a
+            // country list, /96 prefixes or "off" replace it.
+            if (protocol == AetherProtocol.GOOL) {
+                settingValue(profile.aetherNat64)
+                    ?.takeUnless { it.equals("auto", ignoreCase = true) }
+                    ?.let { addAll(listOf("--nat64", it)) }
             }
             // aether 2.3.7: where the calls to the WARP API (register and renew)
             // go, the server name of their ClientHello and their HTTP host; each
@@ -367,7 +406,7 @@ object AetherCoreManager {
             settingValue(profile.aetherApiHost)?.let { addAll(listOf("--api-host", it)) }
             // The ClientHello fingerprint (PattNG's four choices); the core's
             // own TLS 1.2 suites and GREASE behaviour follow the chosen client.
-            if (protocol.overMasque) {
+            if (masqueCarrier) {
                 addAll(AetherFingerprint.fromString(profile.aetherFingerprint).arguments)
             }
 
@@ -383,9 +422,13 @@ object AetherCoreManager {
             // After a failed WireGuard scan, do not retry the other obfuscation profiles.
             if (profile.aetherNoProfileRetry == true) add("--no-profile-retry")
             // The QUIC v2 opener is sent by default; only turning it off is stored.
-            if (protocol.overMasque && profile.aetherQuicV2 == false) add("--no-quic-v2")
+            if (masqueCarrier && profile.aetherQuicV2 == false) add("--no-quic-v2")
             // Hold the MASQUE gateway to Aether's pins rather than the system roots.
-            if (protocol.overMasque && profile.aetherTlsVerify == true) add("--tls-verify")
+            if (masqueCarrier && profile.aetherTlsVerify == true) add("--tls-verify")
+            // aether 2.5: skip the system-root checks of the Zero Trust sign-in, the
+            // bridge fetches, the WARP API and the DoH lookup. The MASQUE gateway
+            // itself stays pinned.
+            if (profile.aetherInsecure == true) add("--insecure")
             // A forced resource profile; blank lets the core read the device itself.
             AetherPerf.fromString(profile.aetherPerf).type.takeIf { it.isNotEmpty() }
                 ?.let { addAll(listOf("--perf", it)) }
@@ -906,6 +949,7 @@ object AetherCoreManager {
             if (markSession) put(SESSION_ENV, "1")
             put("HOME", work.absolutePath)
             put("TMPDIR", context.cacheDir.absolutePath)
+            put(NATIVE_LIB_DIR_ENV, context.applicationInfo.nativeLibraryDir)
             put(AETHER_CONFIG_ENV, File(work, AetherIdentityManager.BASE_FILE).absolutePath)
             put(AETHER_MASQUE_CONFIG_ENV, File(work, AetherIdentityManager.MASQUE_FILE).absolutePath)
             put(AETHER_WG_CONFIG_ENV, File(work, AetherIdentityManager.WIREGUARD_FILE).absolutePath)
