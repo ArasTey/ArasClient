@@ -9,6 +9,7 @@ import com.aras.client.dto.entities.ProfileItem
 import com.aras.client.enums.AetherFingerprint
 import com.aras.client.enums.AetherIpVersion
 import com.aras.client.enums.AetherObfuscation
+import com.aras.client.enums.AetherPerf
 import com.aras.client.enums.AetherPsiphon
 import com.aras.client.enums.AetherPsiphonCdnSet
 import com.aras.client.enums.AetherPsiphonMode
@@ -275,6 +276,12 @@ object AetherCoreManager {
             addAll(listOf("--bind", "${AppConfig.LOOPBACK}:$own"))
             if (psiphon != AetherPsiphon.ONLY && tor != AetherTor.ONLY) {
             addAll(listOf("--protocol", protocol.type))
+            // The older gool tunnels WireGuard inside WireGuard — a plain WARP exit —
+            // while plain --gool carries it over MASQUE. The core names the choice with
+            // a flag of its own beside --protocol.
+            if (protocol == AetherProtocol.GOOL && profile.aetherGoolClassic == true) {
+                add("--gool-classic")
+            }
             addAll(listOf("--scan", AetherScanMode.fromString(profile.aetherScanMode).type))
             // Automatic obfuscation is the core's own choice per protocol, so say nothing.
             AetherObfuscation.fromString(profile.aetherObfuscation)
@@ -285,20 +292,43 @@ object AetherCoreManager {
             // A scan keeps the exit rule too, so it ends on an endpoint the session accepts.
             settingValue(profile.aetherExitLoc)?.let { addAll(listOf("--exit-loc", it)) }
 
+            // Zero Trust: one team identity shared by MASQUE and WireGuard, signed in by
+            // a token already held, a service token, or a one-time code emailed to an
+            // address. The core reuses the saved team identity on later starts, so the
+            // code is only asked for on the first enrolment.
+            val team = settingValue(profile.aetherTeam)
+            if (team != null) {
+                addAll(listOf("--team", team))
+                val token = settingValue(profile.aetherAccessToken)
+                val clientId = settingValue(profile.aetherAccessId)
+                val clientSecret = settingValue(profile.aetherAccessSecret)
+                val email = settingValue(profile.aetherAccessEmail)
+                when {
+                    token != null -> addAll(listOf("--access-token", token))
+                    clientId != null && clientSecret != null ->
+                        addAll(listOf("--access-id", clientId, "--access-secret", clientSecret))
+                    email != null -> addAll(listOf("--access-email", email))
+                }
+                if (profile.aetherGateway == true) add("--gateway")
+            }
+
+            // Core-level routing, beside the app's own Xray routing: a blocked name is
+            // never dialled, a direct one leaves the tunnel.
+            settingValue(profile.aetherRouteBlock)?.let { addAll(listOf("--route-block", it)) }
+            settingValue(profile.aetherRouteDirect)?.let { addAll(listOf("--route-direct", it)) }
+
             // The exit node: the core's own dialer points at the exit-node
             // SOCKS inbound of the app's Xray config (CoreConfigManager's
             // applyAetherExitNode serves it on listenPort + offset), so
             // everything this core sends out leaves through whatever outbound
-            // the session tagged exit-node.
-            profile.aetherExitNode?.takeIf { it.isNotBlank() }
+            // the session tagged exit-node. A proxy the user runs already does the
+            // same job directly; the exit node wins when both are set.
+            val upstream = profile.aetherExitNode?.takeIf { it.isNotBlank() }
                 ?.let {
-                    addAll(
-                        listOf(
-                            "--upstream",
-                            "socks5://${AppConfig.LOOPBACK}:${listenPort(profile) + AppConfig.AETHER_EXIT_IN_PORT_OFFSET}",
-                        )
-                    )
+                    "socks5://${AppConfig.LOOPBACK}:${listenPort(profile) + AppConfig.AETHER_EXIT_IN_PORT_OFFSET}"
                 }
+                ?: settingValue(profile.aetherUpstream)
+            upstream?.let { addAll(listOf("--upstream", it)) }
 
             if (protocol.overMasque &&
                 AetherTransport.fromString(profile.aetherTransport) == AetherTransport.HTTP2
@@ -340,6 +370,27 @@ object AetherCoreManager {
             if (protocol.overMasque) {
                 addAll(AetherFingerprint.fromString(profile.aetherFingerprint).arguments)
             }
+
+            // Timers and validation deadlines the core offers for both carriers. The
+            // defaults are the core's own; a blank field sends nothing and leaves them.
+            settingValue(profile.aetherKeepalive)?.let { addAll(listOf("--keepalive", it)) }
+            settingValue(profile.aetherStartupSecs)?.let { addAll(listOf("--startup-secs", it)) }
+            settingValue(profile.aetherValidateSecs)?.let { addAll(listOf("--validate-secs", it)) }
+            settingValue(profile.aetherReconnectSecs)?.let { addAll(listOf("--reconnect-secs", it)) }
+            // Trust a gateway that answered the handshake but carried no real data; the
+            // check is on by default and is what keeps a silent drop from looking up.
+            if (profile.aetherNoDataCheck == true) add("--no-data-check")
+            // After a failed WireGuard scan, do not retry the other obfuscation profiles.
+            if (profile.aetherNoProfileRetry == true) add("--no-profile-retry")
+            // The QUIC v2 opener is sent by default; only turning it off is stored.
+            if (protocol.overMasque && profile.aetherQuicV2 == false) add("--no-quic-v2")
+            // Hold the MASQUE gateway to Aether's pins rather than the system roots.
+            if (protocol.overMasque && profile.aetherTlsVerify == true) add("--tls-verify")
+            // A forced resource profile; blank lets the core read the device itself.
+            AetherPerf.fromString(profile.aetherPerf).type.takeIf { it.isNotEmpty() }
+                ?.let { addAll(listOf("--perf", it)) }
+            // A firewall mark on every socket the core opens; needs root or CAP_NET_ADMIN.
+            settingValue(profile.aetherMark)?.let { addAll(listOf("--mark", it)) }
 
             if (protocol.twoHops) {
                 val hop = if (protocol == AetherProtocol.MIM) "--mim" else "--wiw"

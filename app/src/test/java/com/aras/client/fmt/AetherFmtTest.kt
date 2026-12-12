@@ -4,6 +4,7 @@ import android.util.Log
 import com.aras.client.dto.AetherEndpoint
 import com.aras.client.dto.AetherRange
 import com.aras.client.enums.AetherIpVersion
+import com.aras.client.enums.AetherPerf
 import com.aras.client.enums.AetherPsiphonCdnSet
 import com.aras.client.enums.AetherProtocol
 import com.aras.client.enums.AetherScanMode
@@ -399,5 +400,58 @@ class AetherFmtTest {
         assertTrue("the remark should not come back empty", remarks.isNotBlank())
 
         assertEquals(link, SCHEME + AetherFmt.toUri(config))
+    }
+
+    @Test
+    fun `carries the Zero Trust and core settings through a round trip`() {
+        val link = "aether://198.51.100.7:443?protocol=masque&scan=balanced&ip=v4&transport=h2" +
+            "&team=acme&access_email=ops%40acme.test&access_id=cid&access_secret=csec" +
+            "&access_token=jwt&gateway=1&route_block=ads.example&route_direct=cdn.example" +
+            "&upstream=socks5%3A%2F%2F127.0.0.1%3A1080&keepalive=25&startup_secs=45" +
+            "&validate_secs=12&reconnect_secs=3&mark=255&perf=high&quic_v2=0" +
+            "&gool_classic=1&no_data_check=1&no_profile_retry=1&tls_verify=1#zt"
+
+        val config = AetherFmt.parse(link)
+        assertNotNull(config)
+        assertEquals("acme", config!!.aetherTeam)
+        assertEquals("ops@acme.test", config.aetherAccessEmail)
+        assertEquals("cid", config.aetherAccessId)
+        assertEquals("csec", config.aetherAccessSecret)
+        assertEquals("jwt", config.aetherAccessToken)
+        assertEquals(true, config.aetherGateway)
+        assertEquals("ads.example", config.aetherRouteBlock)
+        assertEquals("cdn.example", config.aetherRouteDirect)
+        assertEquals("socks5://127.0.0.1:1080", config.aetherUpstream)
+        assertEquals("25", config.aetherKeepalive)
+        assertEquals("45", config.aetherStartupSecs)
+        assertEquals("12", config.aetherValidateSecs)
+        assertEquals("3", config.aetherReconnectSecs)
+        assertEquals("255", config.aetherMark)
+        assertEquals("high", config.aetherPerf)
+        assertEquals(false, config.aetherQuicV2)
+        assertEquals(true, config.aetherGoolClassic)
+        assertEquals(true, config.aetherNoDataCheck)
+        assertEquals(true, config.aetherNoProfileRetry)
+        assertEquals(true, config.aetherTlsVerify)
+
+        // and the stored form comes back as the same link, since every value was named
+        assertEquals(link.removePrefix(SCHEME), AetherFmt.toUri(config))
+    }
+
+    @Test
+    fun `the defaults leave the new settings out of a link`() {
+        val config = AetherFmt.parse("aether://198.51.100.7:443?protocol=masque&ip=v4")!!
+        val uri = AetherFmt.toUri(config)
+        listOf(
+            "team", "access_email", "access_id", "access_secret", "access_token",
+            "gateway", "route_block", "route_direct", "upstream", "keepalive",
+            "startup_secs", "validate_secs", "reconnect_secs", "mark", "perf",
+            "quic_v2", "gool_classic", "no_data_check", "no_profile_retry", "tls_verify",
+        ).forEach { key ->
+            assertTrue("$key should not be written when it is at its default: $uri", "$key=" !in uri)
+        }
+        // QUIC v2 is on unless the link says no; a missing field is not an off.
+        assertNull(config.aetherQuicV2)
+        assertEquals(AetherPerf.AUTO.type, AetherPerf.fromString(config.aetherPerf).type)
     }
 }

@@ -135,6 +135,55 @@ data class ProfileItem(
     var aetherTorBridgeLines: String? = null,
     var aetherTorRelays: String? = null,
 
+    // Zero Trust (WARP for organizations). One team identity is shared by MASQUE
+    // and WireGuard, signed in by an emailed one-time code, a service token, or a
+    // token already held. The fields below `aetherTeam` are the three ways in.
+    var aetherTeam: String? = null,
+    var aetherAccessEmail: String? = null,
+    var aetherAccessId: String? = null,
+    var aetherAccessSecret: String? = null,
+    var aetherAccessToken: String? = null,
+    /** Send HTTP and HTTPS through the organization's Gateway proxy. */
+    var aetherGateway: Boolean? = null,
+
+    /** The QUIC v2 opener; the core sends it by default, so only "off" is stored. */
+    var aetherQuicV2: Boolean? = null,
+
+    /** The older gool: WireGuard inside WireGuard, a plain WARP exit instead of one over MASQUE. */
+    var aetherGoolClassic: Boolean? = null,
+
+    /** Core-level routing, beside the app's own Xray routing: never send, or bypass the tunnel. */
+    var aetherRouteBlock: String? = null,
+    var aetherRouteDirect: String? = null,
+
+    /** Dial everything through another proxy already running here (socks5://, http://). */
+    var aetherUpstream: String? = null,
+
+    /** WireGuard keepalive interval, in seconds. */
+    var aetherKeepalive: String? = null,
+
+    /** MASQUE startup and data-validation deadlines, in seconds. */
+    var aetherStartupSecs: String? = null,
+    var aetherValidateSecs: String? = null,
+
+    /** Delay before reconnecting after the tunnel drops, in seconds. */
+    var aetherReconnectSecs: String? = null,
+
+    /** Trust a gateway that answered the handshake without carrying real data. */
+    var aetherNoDataCheck: Boolean? = null,
+
+    /** Do not retry other obfuscation profiles after a failed WireGuard scan. */
+    var aetherNoProfileRetry: Boolean? = null,
+
+    /** Hold the MASQUE gateway certificate to the organization's pins. */
+    var aetherTlsVerify: Boolean? = null,
+
+    /** Resource profile: low, medium or high; blank leaves the core to detect it. */
+    var aetherPerf: String? = null,
+
+    /** Firewall mark (SO_MARK) for outgoing sockets; needs root or CAP_NET_ADMIN. */
+    var aetherMark: String? = null,
+
     // Mieru: the loopback port its client listens on, when not the default.
     var mieruListenPort: String? = null,
 

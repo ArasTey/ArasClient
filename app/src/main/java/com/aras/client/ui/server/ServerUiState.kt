@@ -14,6 +14,7 @@ import com.aras.client.core.aether.AetherSniMode
 import com.aras.client.core.aether.MasqueSniManager
 import com.aras.client.enums.AetherProtocol
 import com.aras.client.enums.AetherIpVersion
+import com.aras.client.enums.AetherPerf
 import com.aras.client.enums.AetherPsiphon
 import com.aras.client.enums.AetherTor
 import com.aras.client.enums.EConfigType
@@ -105,6 +106,29 @@ class ServerUiState(
     aetherTorBridges: String = "auto",
     aetherTorBridgeLines: String = "",
     aetherTorRelays: String = "auto",
+    // Zero Trust: a team and the way in. The token fields are the three sign-in
+    // methods the core takes, only one of them used at a time.
+    aetherTeam: String = "",
+    aetherAccessEmail: String = "",
+    aetherAccessId: String = "",
+    aetherAccessSecret: String = "",
+    aetherAccessToken: String = "",
+    aetherGateway: Boolean = false,
+    // Core-level settings that sit beside the app's own routing.
+    aetherQuicV2: Boolean = true,
+    aetherGoolClassic: Boolean = false,
+    aetherRouteBlock: String = "",
+    aetherRouteDirect: String = "",
+    aetherUpstream: String = "",
+    aetherKeepalive: String = "",
+    aetherStartupSecs: String = "",
+    aetherValidateSecs: String = "",
+    aetherReconnectSecs: String = "",
+    aetherNoDataCheck: Boolean = false,
+    aetherNoProfileRetry: Boolean = false,
+    aetherTlsVerify: Boolean = false,
+    aetherPerf: String = "",
+    aetherMark: String = "",
     finalMask: String = "",
     seed: String = "",
     kcpMtu: String = "",
@@ -209,6 +233,26 @@ class ServerUiState(
     var aetherTorBridges by mutableStateOf(aetherTorBridges)
     var aetherTorBridgeLines by mutableStateOf(aetherTorBridgeLines)
     var aetherTorRelays by mutableStateOf(aetherTorRelays)
+    var aetherTeam by mutableStateOf(aetherTeam)
+    var aetherAccessEmail by mutableStateOf(aetherAccessEmail)
+    var aetherAccessId by mutableStateOf(aetherAccessId)
+    var aetherAccessSecret by mutableStateOf(aetherAccessSecret)
+    var aetherAccessToken by mutableStateOf(aetherAccessToken)
+    var aetherGateway by mutableStateOf(aetherGateway)
+    var aetherQuicV2 by mutableStateOf(aetherQuicV2)
+    var aetherGoolClassic by mutableStateOf(aetherGoolClassic)
+    var aetherRouteBlock by mutableStateOf(aetherRouteBlock)
+    var aetherRouteDirect by mutableStateOf(aetherRouteDirect)
+    var aetherUpstream by mutableStateOf(aetherUpstream)
+    var aetherKeepalive by mutableStateOf(aetherKeepalive)
+    var aetherStartupSecs by mutableStateOf(aetherStartupSecs)
+    var aetherValidateSecs by mutableStateOf(aetherValidateSecs)
+    var aetherReconnectSecs by mutableStateOf(aetherReconnectSecs)
+    var aetherNoDataCheck by mutableStateOf(aetherNoDataCheck)
+    var aetherNoProfileRetry by mutableStateOf(aetherNoProfileRetry)
+    var aetherTlsVerify by mutableStateOf(aetherTlsVerify)
+    var aetherPerf by mutableStateOf(aetherPerf)
+    var aetherMark by mutableStateOf(aetherMark)
     var finalMask by mutableStateOf(finalMask)
     var seed by mutableStateOf(seed)
     var kcpMtu by mutableStateOf(kcpMtu)
@@ -366,6 +410,27 @@ class ServerUiState(
                 configType == EConfigType.PSIPHON -> null
                 else -> aetherTorRelays.takeUnless { it == "auto" || aetherTor == "off" }
             },
+            aetherTeam = aetherTeam.nullIfBlank(),
+            aetherAccessEmail = aetherAccessEmail.nullIfBlank(),
+            aetherAccessId = aetherAccessId.nullIfBlank(),
+            aetherAccessSecret = aetherAccessSecret.nullIfBlank(),
+            aetherAccessToken = aetherAccessToken.nullIfBlank(),
+            aetherGateway = aetherGateway.takeIf { it },
+            // QUIC v2 is on unless the profile says no; the rest are off by default.
+            aetherQuicV2 = aetherQuicV2.takeUnless { it },
+            aetherGoolClassic = aetherGoolClassic.takeIf { it },
+            aetherRouteBlock = aetherRouteBlock.nullIfBlank(),
+            aetherRouteDirect = aetherRouteDirect.nullIfBlank(),
+            aetherUpstream = aetherUpstream.nullIfBlank(),
+            aetherKeepalive = aetherKeepalive.nullIfBlank(),
+            aetherStartupSecs = aetherStartupSecs.nullIfBlank(),
+            aetherValidateSecs = aetherValidateSecs.nullIfBlank(),
+            aetherReconnectSecs = aetherReconnectSecs.nullIfBlank(),
+            aetherNoDataCheck = aetherNoDataCheck.takeIf { it },
+            aetherNoProfileRetry = aetherNoProfileRetry.takeIf { it },
+            aetherTlsVerify = aetherTlsVerify.takeIf { it },
+            aetherPerf = AetherPerf.stored(aetherPerf),
+            aetherMark = aetherMark.nullIfBlank(),
             finalMask = finalMask.nullIfBlank(),
             seed = seed.nullIfBlank(),
             kcpMtu = kcpMtu.toIntOrNull(),
@@ -482,6 +547,26 @@ class ServerUiState(
                 aetherTorBridges = initialConfig.aetherTorBridges ?: "auto",
                 aetherTorBridgeLines = initialConfig.aetherTorBridgeLines ?: "",
                 aetherTorRelays = initialConfig.aetherTorRelays ?: "auto",
+                aetherTeam = initialConfig.aetherTeam ?: "",
+                aetherAccessEmail = initialConfig.aetherAccessEmail ?: "",
+                aetherAccessId = initialConfig.aetherAccessId ?: "",
+                aetherAccessSecret = initialConfig.aetherAccessSecret ?: "",
+                aetherAccessToken = initialConfig.aetherAccessToken ?: "",
+                aetherGateway = initialConfig.aetherGateway == true,
+                aetherQuicV2 = initialConfig.aetherQuicV2 != false,
+                aetherGoolClassic = initialConfig.aetherGoolClassic == true,
+                aetherRouteBlock = initialConfig.aetherRouteBlock ?: "",
+                aetherRouteDirect = initialConfig.aetherRouteDirect ?: "",
+                aetherUpstream = initialConfig.aetherUpstream ?: "",
+                aetherKeepalive = initialConfig.aetherKeepalive ?: "",
+                aetherStartupSecs = initialConfig.aetherStartupSecs ?: "",
+                aetherValidateSecs = initialConfig.aetherValidateSecs ?: "",
+                aetherReconnectSecs = initialConfig.aetherReconnectSecs ?: "",
+                aetherNoDataCheck = initialConfig.aetherNoDataCheck == true,
+                aetherNoProfileRetry = initialConfig.aetherNoProfileRetry == true,
+                aetherTlsVerify = initialConfig.aetherTlsVerify == true,
+                aetherPerf = AetherPerf.fromString(initialConfig.aetherPerf).type,
+                aetherMark = initialConfig.aetherMark ?: "",
                 finalMask = initialConfig.finalMask ?: "",
                 seed = initialConfig.seed ?: "",
                 kcpMtu = initialConfig.kcpMtu?.toString() ?: "",

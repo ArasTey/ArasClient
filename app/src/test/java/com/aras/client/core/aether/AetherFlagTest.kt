@@ -34,6 +34,8 @@ import org.junit.Test
         "--mim-outer", "--mim-inner", "--mim-peers", "--mim-scan",
         "--scan", "--turbo", "--balanced", "--thorough", "--verified", "--ironclad",
         "--noize", "--h2", "--h3", "--no-quic-v2", "--ech", "--no-data-check",
+        "--ech-dns", "--ech-domain", "--masque-sni", "--api-address", "--api-sni",
+        "--api-host", "--tls-verify", "--gool-classic",
         "--validate-secs", "--startup-secs", "--reconnect-secs", "--dns",
         "--fragment", "--fragment-size", "--fragment-delay",
         "--keepalive", "--no-profile-retry",
@@ -178,6 +180,71 @@ import org.junit.Test
                 },
                 port = 10819,
                 scan = true,
+            )
+        )
+    }
+
+    @Test
+    fun `the Zero Trust and core settings emit only accepted flags`() {
+        assertOnlyAcceptedFlags(
+            AetherCoreManager.buildArguments(
+                profile {
+                    server = "198.51.100.7"
+                    serverPort = "443"
+                    aetherProtocol = "masque"
+                    aetherTransport = "h2"
+                    aetherTeam = "acme"
+                    aetherAccessEmail = "ops@acme.test"
+                    aetherGateway = true
+                    aetherRouteBlock = "ads.example"
+                    aetherRouteDirect = "cdn.example"
+                    aetherUpstream = "socks5://127.0.0.1:1080"
+                    aetherKeepalive = "25"
+                    aetherStartupSecs = "45"
+                    aetherValidateSecs = "12"
+                    aetherReconnectSecs = "3"
+                    aetherNoDataCheck = true
+                    aetherQuicV2 = false
+                    aetherTlsVerify = true
+                    aetherPerf = "high"
+                    aetherMark = "255"
+                    aetherMasqueSni = "chatgpt.com"
+                    aetherMasqueSniMode = "manual"
+                },
+                port = 10819,
+            )
+        )
+    }
+
+    @Test
+    fun `a WireGuard session with a service token emits only accepted flags`() {
+        assertOnlyAcceptedFlags(
+            AetherCoreManager.buildArguments(
+                profile {
+                    server = "198.51.100.9"
+                    serverPort = "2408"
+                    aetherProtocol = "wg"
+                    aetherTeam = "acme"
+                    aetherAccessId = "cid"
+                    aetherAccessSecret = "csec"
+                    aetherNoProfileRetry = true
+                },
+                port = 10819,
+            )
+        )
+    }
+
+    @Test
+    fun `a classic gool emits only accepted flags`() {
+        assertOnlyAcceptedFlags(
+            AetherCoreManager.buildArguments(
+                profile {
+                    server = "198.51.100.9"
+                    serverPort = "2408"
+                    aetherProtocol = "gool"
+                    aetherGoolClassic = true
+                },
+                port = 10819,
             )
         )
     }

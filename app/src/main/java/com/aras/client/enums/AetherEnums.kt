@@ -407,6 +407,42 @@ enum class AetherTorBridges(val type: String) {
     }
 }
 
+/**
+ * The resource profile the core runs under, named the way it names it. AUTO leaves the
+ * choice to the core, which reads the device's CPU and memory.
+ */
+enum class AetherPerf(val type: String) {
+    AUTO(""),
+    LOW("low"),
+    MEDIUM("medium"),
+    HIGH("high");
+
+    companion object {
+        fun fromString(type: String?) = entries.find { it.type == type } ?: AUTO
+
+        /** The stored value: nothing for the core's own choice. */
+        fun stored(type: String?): String? = fromString(type).type.ifEmpty { null }
+    }
+}
+
+/** How a Zero Trust organization is signed in to, named the way the core takes it. */
+enum class AetherAccessMethod(val type: String) {
+    NONE("none"),
+
+    /** A one-time code emailed to an address, typed back into the app. */
+    EMAIL("email"),
+
+    /** A service token pair, for headless use. */
+    SERVICE_TOKEN("service"),
+
+    /** A token obtained from the organization's enrolment page. */
+    TOKEN("token");
+
+    companion object {
+        fun fromString(type: String?) = entries.find { it.type == type } ?: NONE
+    }
+}
+
 /** Where Tor's fetched bridges come from. */
 enum class AetherTorRelays(val type: String) {
     /** bridgedb and the relays together, the core's own choice. */

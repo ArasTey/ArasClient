@@ -9,6 +9,7 @@ import com.aras.client.dto.entities.ProfileItem
 import com.aras.client.enums.AetherFingerprint
 import com.aras.client.enums.AetherIpVersion
 import com.aras.client.enums.AetherObfuscation
+import com.aras.client.enums.AetherPerf
 import com.aras.client.enums.AetherPsiphon
 import com.aras.client.enums.AetherPsiphonCdnSet
 import com.aras.client.enums.AetherPsiphonMode
@@ -85,6 +86,31 @@ object AetherFmt : FmtBase() {
         config.aetherTorBridges = queryParam["tor_bridges"]?.let { AetherTorBridges.fromString(it).type }
         config.aetherTorBridgeLines = queryParam["bridges"]?.split(';')?.joinToString("\n")
         config.aetherTorRelays = queryParam["tor_relays"]?.let { AetherTorRelays.fromString(it).type }
+
+        // Zero Trust: the team and the way in. A link carries the credentials a phone
+        // can carry; a one-time code sign-in still asks for the code on first run.
+        config.aetherTeam = queryParam["team"]
+        config.aetherAccessEmail = queryParam["access_email"]
+        config.aetherAccessId = queryParam["access_id"]
+        config.aetherAccessSecret = queryParam["access_secret"]
+        config.aetherAccessToken = queryParam["access_token"]
+        config.aetherGateway = if (queryParam["gateway"] == "1") true else null
+        // Core-level routing, the upstream proxy and the timers and validation the
+        // core offers; each blank leaves the core's own default.
+        config.aetherRouteBlock = queryParam["route_block"]
+        config.aetherRouteDirect = queryParam["route_direct"]
+        config.aetherUpstream = queryParam["upstream"]
+        config.aetherKeepalive = queryParam["keepalive"]
+        config.aetherStartupSecs = queryParam["startup_secs"]
+        config.aetherValidateSecs = queryParam["validate_secs"]
+        config.aetherReconnectSecs = queryParam["reconnect_secs"]
+        config.aetherMark = queryParam["mark"]
+        config.aetherPerf = AetherPerf.stored(queryParam["perf"])
+        config.aetherQuicV2 = if (queryParam["quic_v2"] == "0") false else null
+        config.aetherGoolClassic = if (queryParam["gool_classic"] == "1") true else null
+        config.aetherNoDataCheck = if (queryParam["no_data_check"] == "1") true else null
+        config.aetherNoProfileRetry = if (queryParam["no_profile_retry"] == "1") true else null
+        config.aetherTlsVerify = if (queryParam["tls_verify"] == "1") true else null
 
         if (protocol.twoHops) {
             val outer = AetherEndpoint.parse(queryParam["outer"])
@@ -177,6 +203,29 @@ object AetherFmt : FmtBase() {
             bridgeLines(config.aetherTorBridgeLines).takeIf { it.isNotEmpty() }
                 ?.let { query["bridges"] = it.joinToString(";") }
         }
+
+        // Zero Trust, then the core-level settings beside the app's own routing.
+        config.aetherTeam?.takeIf { it.isNotBlank() }?.let { query["team"] = it }
+        config.aetherAccessEmail?.takeIf { it.isNotBlank() }?.let { query["access_email"] = it }
+        config.aetherAccessId?.takeIf { it.isNotBlank() }?.let { query["access_id"] = it }
+        config.aetherAccessSecret?.takeIf { it.isNotBlank() }?.let { query["access_secret"] = it }
+        config.aetherAccessToken?.takeIf { it.isNotBlank() }?.let { query["access_token"] = it }
+        if (config.aetherGateway == true) query["gateway"] = "1"
+        config.aetherRouteBlock?.takeIf { it.isNotBlank() }?.let { query["route_block"] = it }
+        config.aetherRouteDirect?.takeIf { it.isNotBlank() }?.let { query["route_direct"] = it }
+        config.aetherUpstream?.takeIf { it.isNotBlank() }?.let { query["upstream"] = it }
+        config.aetherKeepalive?.takeIf { it.isNotBlank() }?.let { query["keepalive"] = it }
+        config.aetherStartupSecs?.takeIf { it.isNotBlank() }?.let { query["startup_secs"] = it }
+        config.aetherValidateSecs?.takeIf { it.isNotBlank() }?.let { query["validate_secs"] = it }
+        config.aetherReconnectSecs?.takeIf { it.isNotBlank() }?.let { query["reconnect_secs"] = it }
+        config.aetherMark?.takeIf { it.isNotBlank() }?.let { query["mark"] = it }
+        AetherPerf.stored(config.aetherPerf)?.let { query["perf"] = it }
+        // Both default to on; only saying no is written, as a profile stores it.
+        if (config.aetherQuicV2 == false) query["quic_v2"] = "0"
+        if (config.aetherGoolClassic == true) query["gool_classic"] = "1"
+        if (config.aetherNoDataCheck == true) query["no_data_check"] = "1"
+        if (config.aetherNoProfileRetry == true) query["no_profile_retry"] = "1"
+        if (config.aetherTlsVerify == true) query["tls_verify"] = "1"
 
         val endpoint = AetherEndpoint.of(config.server, config.serverPort).takeUnless { protocol.twoHops }
         val queryText = query.entries.joinToString("&") { "${it.key}=${Utils.encodeURIComponent(it.value)}" }
