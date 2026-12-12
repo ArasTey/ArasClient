@@ -11,7 +11,6 @@ import com.aras.client.handler.MmkvManager
 import com.aras.client.ui.base.BaseViewModel
 import com.aras.client.util.HttpUtil
 import com.aras.client.util.LogUtil
-import com.aras.client.util.Utils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
@@ -30,6 +29,7 @@ internal data class UserAssetUiState(
 
 class UserAssetViewModel(application: Application) : BaseViewModel(application) {
     private val builtInGeoFiles = listOf(AppConfig.GEOSITE_DAT, AppConfig.GEOIP_DAT, AppConfig.GEOIP_ONLY_CN_PRIVATE_DAT)
+    private val builtInFiles = builtInGeoFiles + AppConfig.PSIPHON_SERVERS_DAT
 
     private val _uiState = MutableStateFlow(UserAssetUiState())
     internal val uiState: StateFlow<UserAssetUiState> = _uiState.asStateFlow()
@@ -55,14 +55,19 @@ class UserAssetViewModel(application: Application) : BaseViewModel(application) 
         geoFilesSource: String
     ): List<AssetUrlCache> {
         val savedAssets = decodedAssets ?: emptyList()
-        val builtInItems = builtInGeoFiles
-            .filter { geoFile -> savedAssets.none { it.assetUrl.remarks == geoFile } }
-            .map {
+        val builtInItems = builtInFiles
+            .filter { file -> savedAssets.none { it.assetUrl.remarks == file } }
+            .map { file ->
+                // Built-in rows have no persisted GUID; keep their UI identity across reloads.
                 AssetUrlCache(
-                    Utils.getUuid(),
+                    "builtin:$file",
                     AssetUrlItem(
-                        it,
-                        String.format(AppConfig.GITHUB_DOWNLOAD_URL, geoFilesSource).concatUrl(it),
+                        file,
+                        if (file == AppConfig.PSIPHON_SERVERS_DAT) {
+                            AppConfig.PSIPHON_SERVERS_URL
+                        } else {
+                            String.format(AppConfig.GITHUB_DOWNLOAD_URL, geoFilesSource).concatUrl(file)
+                        },
                         locked = true
                     )
                 )

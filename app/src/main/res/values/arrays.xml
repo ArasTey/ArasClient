@@ -117,6 +117,19 @@
         <item>direct</item>
     </string-array>
 
+    <!-- The names of the CDN edge lists built into Psiphon, in AetherPsiphonCdnSet order. -->
+    <string-array name="aether_psiphon_cdn_set_entries" translatable="false">
+        <item>Cloudflare</item>
+        <item>Fastly</item>
+        <item>CloudFront</item>
+        <item>Akamai (Psiphon list)</item>
+        <item>Bunny (Psiphon list)</item>
+        <item>Vercel</item>
+        <item>GitHub</item>
+        <item>Curated fronting mix</item>
+        <item>Legacy Android overrides</item>
+    </string-array>
+
     <!-- The two names of the WARP API, as the core goes by them: the identity
          section offers them for its API address, server name and host, which
          stay blank, the core's own, unless one is picked or written. -->

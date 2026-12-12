@@ -18,6 +18,7 @@ import com.aras.client.enums.AetherIpVersion
 import com.aras.client.enums.AetherOpener
 import com.aras.client.enums.AetherPerf
 import com.aras.client.enums.AetherPsiphon
+import com.aras.client.enums.AetherPsiphonCdnSet
 import com.aras.client.enums.AetherTor
 import com.aras.client.enums.EConfigType
 import com.aras.client.enums.NetworkType
@@ -236,6 +237,17 @@ class ServerUiState(
     var aetherPsiphonCdnIps by mutableStateOf(aetherPsiphonCdnIps)
     var aetherPsiphonCdnSni by mutableStateOf(aetherPsiphonCdnSni)
     var aetherPsiphonCdnSets by mutableStateOf(aetherPsiphonCdnSets)
+
+    /** The CDN edge lists the Psiphon fronting scan tries, as chosen; none chosen means all of them. */
+    val aetherPsiphonCdnSetChoice: Set<AetherPsiphonCdnSet>
+        get() = AetherPsiphonCdnSet.parse(aetherPsiphonCdnSets).toSet()
+
+    /** Chooses or drops one CDN edge list; the choice is kept in the order the core tries them. */
+    fun setPsiphonCdnSet(set: AetherPsiphonCdnSet, chosen: Boolean) {
+        val choice = aetherPsiphonCdnSetChoice.let { if (chosen) it + set else it - set }
+        aetherPsiphonCdnSets = AetherPsiphonCdnSet.join(choice).orEmpty()
+    }
+
     var aetherPsiphonRegion by mutableStateOf(aetherPsiphonRegion)
     var aetherPsiphonBundledList by mutableStateOf(aetherPsiphonBundledList)
     var aetherTor by mutableStateOf(aetherTor)

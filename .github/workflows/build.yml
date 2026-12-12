@@ -729,6 +729,13 @@ jobs:
         with:
           persist-credentials: false
 
+      # The bundled Psiphon list is the newest the build could fetch, so a fresh
+      # install has servers before it can reach the list on its own. An upstream
+      # answer is not a build dependency: when it fails, the committed list stays.
+      - name: Fetch the Psiphon server list
+        continue-on-error: true
+        run: bash tools/fetch-psiphon-servers.sh
+
       - name: Set up JDK
         uses: actions/setup-java@v4
         with:

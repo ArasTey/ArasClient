@@ -40,6 +40,10 @@ object CarrierFmt : FmtBase() {
             EConfigType.PSIPHON -> {
                 config.aetherPsiphon = AetherPsiphon.ONLY.type
                 config.aetherPsiphonMode = AetherPsiphonMode.fromString(query["mode"]).type
+                config.aetherPsiphonCdnIps = query["cdn_ips"]
+                config.aetherPsiphonCdnSni = query["cdn_sni"]
+                config.aetherPsiphonCdnSets = query["cdn_sets"]
+                config.aetherPsiphonBundledList = if (query["psiphon_bundled"] == "0") false else null
                 config.aetherPsiphonRegion = query["region"]?.trim()?.uppercase()?.ifEmpty { null }
             }
             else -> {
@@ -66,6 +70,10 @@ object CarrierFmt : FmtBase() {
                 ?.let { query["bridges_own"] = it.joinToString(";") }
         } else {
             config.aetherPsiphonRegion?.takeIf { it.isNotBlank() }?.let { query["region"] = it }
+            config.aetherPsiphonCdnIps?.takeIf { it.isNotBlank() }?.let { query["cdn_ips"] = it }
+            config.aetherPsiphonCdnSni?.takeIf { it.isNotBlank() }?.let { query["cdn_sni"] = it }
+            config.aetherPsiphonCdnSets?.takeIf { it.isNotBlank() }?.let { query["cdn_sets"] = it }
+            if (config.aetherPsiphonBundledList == false) query["psiphon_bundled"] = "0"
             query["mode"] = AetherPsiphonMode.fromString(config.aetherPsiphonMode).type
         }
         AetherFmt.listenPortOf(config.aetherListenPort)?.let(AetherFmt::storedListenPort)

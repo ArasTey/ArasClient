@@ -56,6 +56,21 @@ class CarrierFmtTest {
     }
 
     @Test
+    fun `round-trips the psiphon CDN settings and bundled switch`() {
+        val link = "psiphon://?region=DE&cdn_ips=1.2.3.4&cdn_sni=cdn.example" +
+            "&cdn_sets=cloudflare%2Cgithub&psiphon_bundled=0&mode=cdn&listen=10825#Germany"
+
+        val config = CarrierFmt.parse(link)
+
+        assertNotNull(config)
+        assertEquals("1.2.3.4", config!!.aetherPsiphonCdnIps)
+        assertEquals("cdn.example", config.aetherPsiphonCdnSni)
+        assertEquals("cloudflare,github", config.aetherPsiphonCdnSets)
+        assertEquals(false, config.aetherPsiphonBundledList)
+        assertEquals(link.removePrefix("psiphon://"), CarrierFmt.toUri(config))
+    }
+
+    @Test
     fun `round-trips a tor link with its own bridge lines`() {
         val link = "tor://?bridges=own&relays=only" +
             "&bridges_own=obfs4%201.2.3.4%3A443%3Bsnowflake%205.6.7.8%3A443" +

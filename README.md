@@ -92,9 +92,10 @@ runtime because a file in the app's data directory is not executable on Android 
   fails leaves the working identity in place
 - **Psiphon** and **Tor**, each inside the tunnel, around it, or alone with no WARP
 
-A note on Psiphon in this build: the server list is handed over through the core's own
-psiphon config, and the profile's CDN edge-list field is kept for link round-trip but has
-no effect — aether 2.1 decides the edge lists from the Psiphon mode and its built-in list.
+A note on Psiphon in this build: the bundled server list is handed over through the core's
+own psiphon config and is also an entry on the Asset files screen, so it can be refreshed
+like a geo file. The profile's exit country, CDN edge lists and bundled-list switch reach
+aether 2.5 as its own flags.
 
 Two pairings the core refuses are caught in the editor rather than at connect time, because each is a
 configuration that builds and then does not work: either carrier in *reverse* needs `masque`, and the

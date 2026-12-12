@@ -80,11 +80,24 @@
     <string name="server_lab_aether_psiphon_cdn_sets">Psiphon CDN edge lists</string>
     <string name="server_lab_aether_psiphon_region">Psiphon region</string>
     <string name="server_lab_aether_psiphon_bundled">Use the bundled server list</string>
+    <string name="aether_psiphon_region_any">Any country</string>
+    <string name="aether_psiphon_cdn_sets">CDN edge lists to scan</string>
+    <string name="aether_psiphon_cdn_sets_all">All lists built into Psiphon</string>
+    <string name="aether_psiphon_cdn_sets_hint">Which of the edge lists built into Psiphon the fronting scan tries. None chosen means all of them; beside IPs of your own they are tried after those.</string>
+    <string name="aether_action_clear_psiphon">Clear Psiphon data</string>
+    <string name="aether_hint_clear_psiphon">Forgets the servers Psiphon has learned and the lists it fetched. Its next start begins from the bundled list again, or from a fresh download when the switch above is off.</string>
+    <string name="aether_log_psiphon_cleared">Psiphon data cleared</string>
+    <string name="aether_log_psiphon_clear_failed">Psiphon data could not be cleared</string>
+    <string name="aether_psiphon_clear_blocked">Disconnect the Aether profile before clearing Psiphon data; the running connection uses it.</string>
+    <string name="aether_psiphon_unavailable">This build does not include the Psiphon client, so a profile with Psiphon cannot connect.</string>
     <string name="server_lab_aether_fingerprint">TLS fingerprint</string>
     <string name="server_lab_aether_exit_node">Exit node (blank = direct exit)</string>
     <string name="server_lab_aether_masque_sni">MASQUE SNI (default www.cloudflare.com)</string>
     <string name="masque_sni_manager">MASQUE SNI Manager</string>
     <string name="masque_sni_manual_hint">The name the MASQUE TLS handshakes put in their ClientHello. A test passes real traffic through the tunnel, not just DNS or a TLS handshake.</string>
+    <string name="masque_sni_handshake_label">Handshake host:port</string>
+    <string name="masque_sni_handshake_hint">Blank uses the profile\'s gateway, e.g. 104.16.0.1:443</string>
+    <string name="masque_sni_handshake_invalid">Use host:port; an IPv6 host is bracketed, e.g. [2606:4700::1]:443.</string>
     <string name="masque_sni_mode">SNI selection mode</string>
     <string name="masque_sni_mode_default">Default</string>
     <string name="masque_sni_mode_auto">Automatic (scan)</string>

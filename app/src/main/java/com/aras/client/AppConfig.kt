@@ -95,6 +95,8 @@ object AppConfig {
     const val PREF_CHECK_UPDATE_PRE_RELEASE = "pref_check_update_pre_release"
     const val PREF_GEO_FILES_SOURCES = "pref_geo_files_sources"
     const val PREF_MASQUE_SNI_LIST = "pref_masque_sni_list"
+    /** The host:port the SNI tests handshake to, in place of the profile's gateway. */
+    const val PREF_MASQUE_SNI_HANDSHAKE = "pref_masque_sni_handshake"
     const val PREF_USE_HEV_TUNNEL = "pref_use_hev_tunnel_v2"
     const val PREF_HEV_TUNNEL_LOGLEVEL = "pref_hev_tunnel_loglevel"
     const val PREF_HEV_TUNNEL_RW_TIMEOUT = "pref_hev_tunnel_rw_timeout_v2"
@@ -215,6 +217,16 @@ object AppConfig {
     const val GEOIP_DAT = "geoip.dat"
     const val GEOIP_ONLY_CN_PRIVATE_DAT = "geoip-only-cn-private.dat"
     const val GEOIP_ONLY_CN_PRIVATE_URL = "$GITHUB_RAW_URL/Loyalsoldier/geoip/release/$GEOIP_ONLY_CN_PRIVATE_DAT"
+
+    /**
+     * Psiphon's signed server list, shipped in the APK and replaceable from the
+     * Asset files screen, beside the geo files. [PSIPHON_SERVERS_STAMP] records
+     * when the bundled list was published, so an upgrade can replace an older
+     * copy without touching a list the user picked or downloaded.
+     */
+    const val PSIPHON_SERVERS_DAT = "psiphon_servers.dat"
+    const val PSIPHON_SERVERS_STAMP = "psiphon_servers.stamp"
+    const val PSIPHON_SERVERS_URL = "https://s3.amazonaws.com//psiphon/web/mjr4-p23r-puwl/server_list_compressed"
 
     /** Ports and addresses for various services. */
     const val PORT_LOCAL_DNS = "10853"

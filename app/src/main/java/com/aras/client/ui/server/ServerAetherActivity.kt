@@ -8,12 +8,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -21,6 +24,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -28,6 +32,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -47,6 +53,7 @@ import com.aras.client.enums.AetherOpener
 import com.aras.client.enums.AetherPerf
 import com.aras.client.enums.AetherProtocol
 import com.aras.client.enums.AetherPsiphon
+import com.aras.client.enums.AetherPsiphonCdnSet
 import com.aras.client.enums.AetherTor
 import com.aras.client.enums.AetherTransport
 import com.aras.client.fmt.AetherFmt
@@ -59,14 +66,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import com.aras.client.AppConfig
 import com.aras.client.R
+import com.aras.client.dto.AetherEndpoint
 import com.aras.client.dto.entities.ProfileItem
 import com.aras.client.extension.nullIfBlank
 import com.aras.client.extension.toastError
+import com.aras.client.extension.toastSuccess
 import com.aras.client.enums.EConfigType
 import com.aras.client.handler.MmkvManager
+import com.aras.client.ui.compose.CollapsiblePreferenceGroupHeader
 import com.aras.client.ui.compose.FormDropdownField
 import com.aras.client.ui.compose.FormTextField
 import com.aras.client.ui.compose.FormToggleField
+import java.util.Locale
 
 /**
  * Editor for an Aether profile.
@@ -481,11 +492,19 @@ class ServerAetherActivity : BaseServerActivity() {
      */
     @Composable
     private fun AetherCarriersSection(state: ServerUiState, scope: kotlinx.coroutines.CoroutineScope) {
+        val context = LocalContext.current
         val psiphon = AetherPsiphon.fromString(state.aetherPsiphon)
         val tor = AetherTor.fromString(state.aetherTor)
         val overMasque = AetherProtocol.fromString(state.aetherProtocol).overMasque
         val masqueCarrier =
             AetherProtocol.fromString(state.aetherProtocol).usesMasqueCarrier(state.aetherGoolClassic)
+        val psiphonRegions by produceState(initialValue = emptyList<String>(), key1 = psiphon) {
+            value = if (psiphon == AetherPsiphon.OFF) {
+                emptyList()
+            } else {
+                withContext(Dispatchers.IO) { AetherCoreManager.psiphonRegions(context) }
+            }
+        }
 
         FormDropdownField(
             label = stringResource(R.string.server_lab_aether_psiphon),
@@ -499,6 +518,14 @@ class ServerAetherActivity : BaseServerActivity() {
             },
         )
         if (psiphon != AetherPsiphon.OFF) {
+            if (!AetherCoreManager.carriersAvailable(context)) {
+                Text(
+                    text = stringResource(R.string.aether_psiphon_unavailable),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
             FormDropdownField(
                 label = stringResource(R.string.server_lab_aether_psiphon_mode),
                 value = state.aetherPsiphonMode,
@@ -515,20 +542,43 @@ class ServerAetherActivity : BaseServerActivity() {
                 state.aetherPsiphonCdnSni,
                 { state.aetherPsiphonCdnSni = it },
             )
-            FormTextField(
-                stringResource(R.string.server_lab_aether_psiphon_cdn_sets),
-                state.aetherPsiphonCdnSets,
-                { state.aetherPsiphonCdnSets = it },
-            )
-            FormTextField(
-                stringResource(R.string.server_lab_aether_psiphon_region),
-                state.aetherPsiphonRegion,
-                { state.aetherPsiphonRegion = it },
+            AetherPsiphonCdnSetsField(state)
+            AetherPsiphonRegionField(
+                value = state.aetherPsiphonRegion,
+                regions = psiphonRegions,
+                onValueChange = { state.aetherPsiphonRegion = it },
             )
             FormToggleField(
                 label = stringResource(R.string.server_lab_aether_psiphon_bundled),
                 checked = state.aetherPsiphonBundledList,
                 onCheckedChange = { state.aetherPsiphonBundledList = it },
+            )
+            OutlinedButton(
+                onClick = {
+                    if (AetherCoreManager.running() != null) {
+                        context.toastError(R.string.aether_psiphon_clear_blocked)
+                        return@OutlinedButton
+                    }
+                    scope.launch {
+                        val cleared = withContext(Dispatchers.IO) {
+                            AetherCoreManager.clearPsiphonState(context)
+                        }
+                        if (cleared) {
+                            context.toastSuccess(R.string.aether_log_psiphon_cleared)
+                        } else {
+                            context.toastError(R.string.aether_log_psiphon_clear_failed)
+                        }
+                    }
+                },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                Text(stringResource(R.string.aether_action_clear_psiphon))
+            }
+            Text(
+                text = stringResource(R.string.aether_hint_clear_psiphon),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
         }
 
@@ -598,12 +648,110 @@ class ServerAetherActivity : BaseServerActivity() {
     }
 
     /**
+     * Which of the edge lists built into Psiphon the fronting scan tries: nine of
+     * them, folded behind a line that names the choice, and opened by themselves
+     * only when a choice was made. None chosen means all of them.
+     */
+    @Composable
+    private fun AetherPsiphonCdnSetsField(state: ServerUiState) {
+        val labels = stringArrayResource(R.array.aether_psiphon_cdn_set_entries)
+        val chosen = state.aetherPsiphonCdnSetChoice
+        var expanded by rememberSaveable { mutableStateOf(chosen.isNotEmpty()) }
+        CollapsiblePreferenceGroupHeader(
+            title = stringResource(R.string.aether_psiphon_cdn_sets),
+            expanded = expanded,
+            onExpandedChange = { expanded = it },
+        )
+        Text(
+            text = if (chosen.isEmpty()) {
+                stringResource(R.string.aether_psiphon_cdn_sets_all)
+            } else {
+                AetherPsiphonCdnSet.entries
+                    .filter { it in chosen }
+                    .joinToString(", ") { set -> labels.getOrElse(set.ordinal) { set.type } }
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        if (expanded) {
+            Text(
+                text = stringResource(R.string.aether_psiphon_cdn_sets_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp),
+            )
+            AetherPsiphonCdnSet.entries.forEach { set ->
+                val selected = set in chosen
+                // One node per row: the row toggles, the box only shows.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .toggleable(
+                            value = selected,
+                            role = Role.Checkbox,
+                            onValueChange = { state.setPsiphonCdnSet(set, it) },
+                        )
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = selected, onCheckedChange = null)
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = labels.getOrElse(set.ordinal) { set.type },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * The exit country Psiphon is asked for: any, or one of those the app's server
+     * list offers, named in the app's language. A country the profile holds that
+     * the list does not offer stays on offer too, so a shared profile keeps its
+     * choice.
+     */
+    @Composable
+    private fun AetherPsiphonRegionField(
+        value: String,
+        regions: List<String>,
+        onValueChange: (String) -> Unit,
+    ) {
+        val locale = LocalConfiguration.current.locales[0]
+        val any = stringResource(R.string.aether_psiphon_region_any)
+        val current = value.trim().uppercase(Locale.ROOT)
+        fun nameOf(code: String): String =
+            runCatching { Locale.Builder().setRegion(code).build().getDisplayCountry(locale) }
+                .getOrNull()
+                ?.takeIf { it.isNotBlank() }
+                ?: code
+        val codes = (regions + listOfNotNull(current.takeIf { it.isNotEmpty() }))
+            .distinct()
+            .sortedBy { nameOf(it) }
+        val labels = codes.map { code -> "${nameOf(code)} ($code)" }
+        FormDropdownField(
+            label = stringResource(R.string.server_lab_aether_psiphon_region),
+            value = if (current.isEmpty()) {
+                any
+            } else {
+                labels.getOrNull(codes.indexOf(current)) ?: "$current ($current)"
+            },
+            options = listOf(any) + labels,
+            onValueChange = { picked ->
+                onValueChange(if (picked == any) "" else codes.getOrNull(labels.indexOf(picked)).orEmpty())
+            },
+        )
+    }
+
+    /**
      * The core settings the editor used to carry through a link but never show: the
      * routing lists, the upstream proxy and the timers, the validation switches, the
      * resource profile, SO_MARK and Zero Trust. aether 2.5 adds --insecure here.
      */
     @Composable
     private fun AetherAdvancedSection(state: ServerUiState) {
+        var expanded by rememberSaveable { mutableStateOf(false) }
         val perfEntries = stringArrayResource(R.array.aether_perf_entries).toList()
         val perfValues = stringArrayResource(R.array.aether_perf_values).toList()
         val accessChoices = listOf(
@@ -616,13 +764,14 @@ class ServerAetherActivity : BaseServerActivity() {
         Card(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    stringResource(R.string.aether_section_advanced),
-                    style = MaterialTheme.typography.titleMedium,
+            Column {
+                CollapsiblePreferenceGroupHeader(
+                    title = stringResource(R.string.aether_section_advanced),
+                    expanded = expanded,
+                    onExpandedChange = { expanded = it },
                 )
-                Spacer(Modifier.height(8.dp))
-
+                if (expanded) {
+                Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
                 Text(
                     stringResource(R.string.aether_group_routing),
                     style = MaterialTheme.typography.titleSmall,
@@ -783,6 +932,8 @@ class ServerAetherActivity : BaseServerActivity() {
                         onCheckedChange = { state.aetherGateway = it },
                     )
                 }
+                }
+                }
             }
         }
     }
@@ -798,6 +949,9 @@ class ServerAetherActivity : BaseServerActivity() {
     private fun MasqueSniSection(state: ServerUiState, scope: kotlinx.coroutines.CoroutineScope) {
         val context = LocalContext.current
         var pool by remember { mutableStateOf(MasqueSniManager.loadList()) }
+        var handshake by remember {
+            mutableStateOf(MmkvManager.decodeSettingsString(AppConfig.PREF_MASQUE_SNI_HANDSHAKE).orEmpty())
+        }
         var editingList by remember { mutableStateOf(false) }
         var draft by remember { mutableStateOf("") }
         var busy by remember { mutableStateOf<String?>(null) }
@@ -813,9 +967,16 @@ class ServerAetherActivity : BaseServerActivity() {
         val log = remember { mutableStateListOf<String>() }
 
         val mode = AetherSniMode.fromString(state.aetherMasqueSniMode)
-        // The sweep dials the profile's gateway, so it only makes sense once the endpoint
-        // scan has put one there; before that every name would wait on a gateway sweep.
-        val profileNow = state.toProfileItem(initialConfig)
+        // The SNI tests handshake to the gateway the profile dials, or to the host:port
+        // typed above when the endpoint scan has not put one there yet. The typed pair
+        // is only a test target: it does not change what the profile connects to.
+        val handshakeEndpoint = AetherEndpoint.parse(handshake)
+        val handshakeInvalid = handshake.isNotBlank() && handshakeEndpoint == null
+        val profileNow = state.toProfileItem(initialConfig).let { profile ->
+            handshakeEndpoint?.let {
+                profile.copy(server = it.host, serverPort = it.port.toString())
+            } ?: profile
+        }
         val hasGateway = AetherSniTester.hasGateway(profileNow)
         val families = AetherSniTester.familiesFor(profileNow)
         val modeChoices = listOf(
@@ -855,7 +1016,7 @@ class ServerAetherActivity : BaseServerActivity() {
 
         fun runTest(label: String, sni: String) {
             if (busy != null) return
-            val profile = state.toProfileItem(initialConfig)
+            val profile = profileNow
             if (!AetherProtocol.fromString(profile.aetherProtocol)
                     .usesMasqueCarrier(profile.aetherGoolClassic)
             ) {
@@ -916,7 +1077,7 @@ class ServerAetherActivity : BaseServerActivity() {
 
         fun runScan() {
             if (busy != null) return
-            val profile = state.toProfileItem(initialConfig)
+            val profile = profileNow
             if (!AetherProtocol.fromString(profile.aetherProtocol)
                     .usesMasqueCarrier(profile.aetherGoolClassic)
             ) {
@@ -1009,6 +1170,27 @@ class ServerAetherActivity : BaseServerActivity() {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(8.dp))
+
+                FormTextField(
+                    label = stringResource(R.string.masque_sni_handshake_label),
+                    value = handshake,
+                    onValueChange = {
+                        handshake = it
+                        MmkvManager.encodeSettings(
+                            AppConfig.PREF_MASQUE_SNI_HANDSHAKE,
+                            it.nullIfBlank(),
+                        )
+                    },
+                    placeholder = stringResource(R.string.masque_sni_handshake_hint),
+                )
+                if (handshakeInvalid) {
+                    Text(
+                        stringResource(R.string.masque_sni_handshake_invalid),
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
 
                 FormDropdownField(
                     label = stringResource(R.string.masque_sni_mode),
@@ -1126,7 +1308,7 @@ class ServerAetherActivity : BaseServerActivity() {
                 ) {
                     Button(
                         modifier = Modifier.weight(1f),
-                        enabled = busy == null && hasGateway && testName.isNotBlank(),
+                        enabled = busy == null && hasGateway && !handshakeInvalid && testName.isNotBlank(),
                         onClick = {
                             runTest(
                                 context.getString(R.string.masque_sni_testing, testName),
@@ -1137,7 +1319,7 @@ class ServerAetherActivity : BaseServerActivity() {
                     Spacer(Modifier.width(8.dp))
                     Button(
                         modifier = Modifier.weight(1f),
-                        enabled = busy == null && hasGateway,
+                        enabled = busy == null && hasGateway && !handshakeInvalid,
                         onClick = { runScan() },
                     ) { Text(stringResource(R.string.masque_sni_scan), maxLines = 1) }
                 }
@@ -1322,6 +1504,7 @@ class ServerAetherActivity : BaseServerActivity() {
         // is on disk, and a key that is already there is never asked for twice.
         val key = identity.primary
         val hasKey = key != null
+        var expanded by rememberSaveable { mutableStateOf(false) }
 
         fun runOneShot(label: String, block: ((String) -> Unit) -> Unit) {
             if (busy != null) return
@@ -1342,12 +1525,16 @@ class ServerAetherActivity : BaseServerActivity() {
         Card(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    stringResource(R.string.server_lab_aether_identity),
-                    style = MaterialTheme.typography.titleMedium,
+            Column {
+                // The API addresses and the key's first step fold away; the endpoint
+                // scan below stays out, because it is the action most profiles need.
+                CollapsiblePreferenceGroupHeader(
+                    title = stringResource(R.string.server_lab_aether_identity),
+                    expanded = expanded,
+                    onExpandedChange = { expanded = it },
                 )
-                Spacer(Modifier.height(8.dp))
+                if (expanded) {
+                Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp)) {
 
                 // Where the calls that register and renew the key go, the server
                 // name of their ClientHello and their HTTP host: each left blank
@@ -1461,7 +1648,10 @@ class ServerAetherActivity : BaseServerActivity() {
                     }
                     Text(if (busy == keyLabel) workingLabel else keyLabel)
                 }
+                }
+                }
 
+                Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
                 Spacer(Modifier.height(20.dp))
 
                 // Step 2 — the endpoint. Swept with the tunnel off, so the scan sees
@@ -1556,6 +1746,7 @@ class ServerAetherActivity : BaseServerActivity() {
                             fontFamily = FontFamily.Monospace,
                         )
                     }
+                }
                 }
             }
         }

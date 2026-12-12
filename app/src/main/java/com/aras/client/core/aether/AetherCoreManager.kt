@@ -133,6 +133,9 @@ object AetherCoreManager {
     /** The Psiphon client, run beside the core. */
     const val PSIPHON_BINARY_NAME = "libpsiphon-tunnel-core.so"
 
+    /** The Psiphon client's datastore: what it has learned, apart from the server list. */
+    const val PSIPHON_STATE_DIR = "aether-psiphon"
+
     /** The pluggable transport Tor's bridges run through; it speaks every one the core asks for. */
     const val TRANSPORT_BINARY_NAME = "liblyrebird.so"
 
@@ -966,7 +969,7 @@ object AetherCoreManager {
             psiphonEntriesFile(context)?.let { put(PSIPHON_ENTRIES_ENV, it.absolutePath) }
             put(
                 PSIPHON_DIR_ENV,
-                File(if (markSession) context.filesDir else context.cacheDir, "aether-psiphon")
+                File(if (markSession) context.filesDir else context.cacheDir, PSIPHON_STATE_DIR)
                     .apply { mkdirs() }.absolutePath,
             )
         }
@@ -1019,6 +1022,33 @@ object AetherCoreManager {
             stamp = "apk:${packaged.size}:${packaged.contentHashCode()}",
             workDir = work,
         )
+    }
+
+    /**
+     * The exit countries the app's Psiphon server list offers, ISO codes sorted;
+     * empty when there is no usable list. The editor offers them instead of
+     * asking for a code the core may have no server behind.
+     */
+    fun psiphonRegions(context: Context): List<String> {
+        val entries = psiphonEntriesFile(context) ?: return emptyList()
+        return runCatching { PsiphonServerList.regions(entries.readText()) }
+            .getOrDefault(emptySet())
+            .toList()
+    }
+
+    /**
+     * Forgets what the Psiphon client has learned: the session's datastore beside
+     * the identity files and the one a probe keeps in the cache directory. Its next
+     * start begins from the bundled list again, or from a fresh download. For when
+     * no core runs; the caller makes sure of that. True when both are gone.
+     */
+    fun clearPsiphonState(context: Context): Boolean {
+        val dirs = listOf(
+            File(context.filesDir, PSIPHON_STATE_DIR),
+            File(context.cacheDir, PSIPHON_STATE_DIR),
+        )
+        dirs.forEach { it.deleteRecursively() }
+        return dirs.none { it.exists() }
     }
 
     /** Whether this build carries the helper processes a Psiphon or Tor profile needs. */

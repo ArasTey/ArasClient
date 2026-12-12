@@ -711,11 +711,24 @@
     <string name="server_lab_aether_psiphon_cdn_sets">فهرست لبه‌های CDN سایفون</string>
     <string name="server_lab_aether_psiphon_region">منطقه سایفون</string>
     <string name="server_lab_aether_psiphon_bundled">استفاده از فهرست سرور همراه برنامه</string>
+    <string name="aether_psiphon_region_any">هر کشوری</string>
+    <string name="aether_psiphon_cdn_sets">فهرست‌های لبهٔ CDN برای اسکن</string>
+    <string name="aether_psiphon_cdn_sets_all">همهٔ فهرست‌های داخلی سایفون</string>
+    <string name="aether_psiphon_cdn_sets_hint">کدام فهرست‌های لبهٔ داخلی سایفون در اسکن جلونما امتحان شوند. هیچ‌کدام یعنی همه؛ در کنار IPهای خودتان، بعد از آن‌ها امتحان می‌شوند.</string>
+    <string name="aether_action_clear_psiphon">پاک کردن دادهٔ سایفون</string>
+    <string name="aether_hint_clear_psiphon">سرورهایی را که سایفون آموخته و فهرست‌هایی را که گرفته فراموش می‌کند. شروع بعدی‌اش از فهرست همراه برنامه است، یا از دانلود تازه وقتی کلید بالا خاموش باشد.</string>
+    <string name="aether_log_psiphon_cleared">دادهٔ سایفون پاک شد</string>
+    <string name="aether_log_psiphon_clear_failed">دادهٔ سایفون پاک نشد</string>
+    <string name="aether_psiphon_clear_blocked">پیش از پاک کردن دادهٔ سایفون، اتصال Aether را قطع کنید؛ اتصال در حال اجرا از آن استفاده می‌کند.</string>
+    <string name="aether_psiphon_unavailable">این نسخه کلاینت سایفون را ندارد، پس پروفایل دارای سایفون نمی‌تواند وصل شود.</string>
     <string name="server_lab_aether_fingerprint">اثر انگشت TLS</string>
     <string name="server_lab_aether_exit_node">گره خروج (خالی = خروج مستقیم)</string>
     <string name="server_lab_aether_masque_sni">‏SNI مَسک (پیش‌فرض www.cloudflare.com)</string>
     <string name="masque_sni_manager">مدیریت SNI مسک</string>
     <string name="masque_sni_manual_hint">نامی که دست‌دادن TLS مسک در ClientHello می‌فرستد. تست، ترافیک واقعی را از تونل عبور می‌دهد، نه فقط DNS یا یک دست‌دادن TLS.</string>
+    <string name="masque_sni_handshake_label">میزبان:درگاه دست‌دادن</string>
+    <string name="masque_sni_handshake_hint">خالی یعنی گیت‌وی پروفایل، مثلاً 104.16.0.1:443</string>
+    <string name="masque_sni_handshake_invalid">قالب host:port را بنویسید؛ میزبان IPv6 در قلاب است، مثلاً [2606:4700::1]:443.</string>
     <string name="masque_sni_mode">حالت انتخاب SNI</string>
     <string name="masque_sni_mode_default">پیش‌فرض</string>
     <string name="masque_sni_mode_auto">خودکار (اسکن)</string>
@@ -744,7 +757,7 @@
     <string name="masque_sni_list_empty">فهرست SNI خالی است.</string>
     <string name="masque_sni_need_masque">انتخاب SNI فقط برای MASQUE و MIM کاربرد دارد.</string>
     <string name="masque_sni_need_off">برای تست SNI اول VPN را قطع کنید.</string>
-    <string name="masque_sni_needs_gateway">اول اسکن نقطه‌اتصال را در بخش هویت در پایین اجرا کنید. تست‌های SNI همان گیت‌وی را که اسکن نگه می‌دارد می‌کاوند؛ بدون آن چیزی برای اثبات نام وجود ندارد.</string>
+    <string name="masque_sni_needs_gateway">اول اسکن نقطه‌اتصال را در بخش هویت در پایین اجرا کنید، یا بالا یک host:port برای دست‌دادن بنویسید. تست‌های SNI همان گیت‌وی را می‌کاوند؛ بدون آن چیزی برای اثبات نام وجود ندارد.</string>
     <string name="masque_sni_edit_list">ویرایش فهرست SNI</string>
     <string name="masque_sni_list_title">فهرست SNI</string>
     <string name="masque_sni_list_hint">در هر خط یک دامنه. خطوط نامعتبر هنگام ذخیره حذف می‌شوند.</string>

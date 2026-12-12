@@ -1,5 +1,6 @@
 package com.aras.client.core.aether
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -64,6 +65,43 @@ class PsiphonServerListTest {
             .exceptionOrNull()
 
         assertTrue("an empty list must be refused, was $failure", failure is IOException)
+    }
+
+    @Test
+    fun `the exit countries of the entries are read from their JSON`() {
+        fun entry(region: String, address: String = "198.51.100.7"): String {
+            val json = """{"region":"$region"}"""
+            return "$address 443 0123456789abcdef certificate $json"
+                .toByteArray(Charsets.UTF_8)
+                .joinToString("") { String.format("%02x", it) }
+        }
+
+        val entries = listOf(
+            entry("de"),
+            entry("US"),
+            entry("de", address = "203.0.113.9"),
+            "not a list entry at all",
+            entry("ZZZ"),
+        ).joinToString("\n")
+
+        assertEquals(setOf("DE", "US"), PsiphonServerList.regions(entries))
+    }
+
+    @Test
+    fun `a bundled list stamp is epoch seconds and drives the copy rule`() {
+        assertEquals(1_700_000_000_000, PsiphonServerList.publishedAt("1700000000\n"))
+        assertEquals(0, PsiphonServerList.publishedAt(null))
+        assertEquals(0, PsiphonServerList.publishedAt(""))
+
+        val copy = File.createTempFile("psiphon-copy", ".dat").apply { setLastModified(1_000) }
+        try {
+            assertTrue(PsiphonServerList.bundledListGoesOver(copy, 2_000, keptByUser = false))
+            assertTrue(!PsiphonServerList.bundledListGoesOver(copy, 500, keptByUser = false))
+            assertTrue(!PsiphonServerList.bundledListGoesOver(copy, 2_000, keptByUser = true))
+        } finally {
+            copy.delete()
+        }
+        assertTrue(PsiphonServerList.bundledListGoesOver(File(copy.path + ".gone"), 0, keptByUser = true))
     }
 
     @Test
