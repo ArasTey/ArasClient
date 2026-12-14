@@ -136,6 +136,17 @@ class ServerAetherActivity : BaseServerActivity() {
                 options = exitNodeOptions,
                 onValueChange = { uiState.aetherExitNode = it },
             )
+            // The exit-node's dialMode, where what the core sends leaves Xray: the
+            // freedom outbound it is built as, or a named profile's own outbound.
+            FormDropdownField(
+                label = stringResource(R.string.server_lab_aether_exit_dial_mode),
+                value = uiState.dialMode,
+                options = stringArrayResource(R.array.dial_mode_presets).toList(),
+                onValueChange = { uiState.dialMode = it },
+                editable = uiState.aetherExitNode.isBlank(),
+                enabled = uiState.aetherExitNode.isBlank(),
+                defaultOption = stringResource(R.string.preset_default),
+            )
             FormDropdownField(
                 label = stringResource(R.string.server_lab_aether_protocol),
                 value = uiState.aetherProtocol,

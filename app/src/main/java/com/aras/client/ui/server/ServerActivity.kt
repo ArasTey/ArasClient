@@ -255,6 +255,7 @@ fun ServerScreen(
     var xhttpMode by rememberSaveable { mutableStateOf(initialConfig.xhttpMode ?: "") }
     var xhttpExtra by rememberSaveable { mutableStateOf(initialConfig.xhttpExtra ?: "") }
     var finalMask by rememberSaveable { mutableStateOf(initialConfig.finalMask ?: "") }
+    var dialMode by rememberSaveable { mutableStateOf(initialConfig.dialMode ?: "") }
     var kcpMtu by rememberSaveable { mutableStateOf(initialConfig.kcpMtu?.toString() ?: "") }
     var kcpTti by rememberSaveable { mutableStateOf(initialConfig.kcpTti?.toString() ?: "") }
     var browserDialerMode by rememberSaveable { mutableStateOf(initialConfig.browserDialerMode ?: "") }
@@ -325,6 +326,7 @@ fun ServerScreen(
         xhttpMode = xhttpMode,
         xhttpExtra = xhttpExtra.nullIfBlank(),
         finalMask = finalMask.nullIfBlank(),
+        dialMode = dialMode.nullIfBlank(),
         kcpMtu = kcpMtu.toIntOrNull(),
         kcpTti = kcpTti.toIntOrNull(),
         browserDialerMode = if (network in listOf(NetworkType.WS.type, NetworkType.XHTTP.type)) browserDialerMode.nullIfBlank() else null,
@@ -469,6 +471,16 @@ fun ServerScreen(
                 item { FormTextField(stringResource(R.string.server_lab_kcp_tti), kcpTti, { kcpTti = it }, keyboardType = KeyboardType.Number) }
             }
             item { FormTextField(stringResource(R.string.server_lab_final_mask), finalMask, { finalMask = it }) }
+            item {
+                FormDropdownField(
+                    stringResource(R.string.server_lab_dial_mode),
+                    dialMode,
+                    stringArrayResource(R.array.dial_mode_presets).toList(),
+                    { dialMode = it },
+                    editable = true,
+                    defaultOption = stringResource(R.string.preset_default),
+                )
+            }
             if (network == NetworkType.WS.type || network == NetworkType.XHTTP.type) {
                 item { FormDropdownField(stringResource(R.string.server_lab_browser_dialer), browserDialerMode, browserDialerOptions, { browserDialerMode = it }) }
             }

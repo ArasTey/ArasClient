@@ -455,6 +455,56 @@ class CoreOutboundBuilderTest {
     }
 
     @Test
+    fun `a dialMode lands in the sockopt of an ordinary outbound`() {
+        val item = profile(EConfigType.VLESS).apply {
+            password = "id"
+            dialMode = "Decoy222.auto.chatgpt.com"
+        }
+
+        val outbound = CoreOutboundBuilder.convert(item)
+
+        assertEquals("Decoy222.auto.chatgpt.com", outbound?.streamSettings?.sockopt?.dialMode)
+    }
+
+    @Test
+    fun `a dialMode gives a wireguard outbound the sockopt it lacks`() {
+        val item = wireguardProfile().apply { dialMode = "oob.0" }
+
+        val outbound = CoreOutboundBuilder.convert(item)
+
+        // WireGuard outbounds carry no streamSettings, but Xray still dials the
+        // peer with sockopt, so one that holds only the dialMode is added.
+        assertEquals("oob.0", outbound?.streamSettings?.sockopt?.dialMode)
+        assertNull(outbound?.streamSettings?.network)
+    }
+
+    @Test
+    fun `an aether profile leaves its dialMode to the exit node`() {
+        val item = profile(EConfigType.AETHER).apply {
+            aetherProtocol = "wg"
+            dialMode = "Decoy222.auto.chatgpt.com"
+        }
+
+        val outbound = CoreOutboundBuilder.convert(item)
+
+        // The outbound only reaches the loopback listener; the exit node is built
+        // separately and takes the profile's dialMode there.
+        assertNull(outbound?.streamSettings?.sockopt?.dialMode)
+    }
+
+    @Test
+    fun `a blank dialMode writes no sockopt field`() {
+        val item = profile(EConfigType.VLESS).apply {
+            password = "id"
+            dialMode = "  "
+        }
+
+        val outbound = CoreOutboundBuilder.convert(item)
+
+        assertNull(outbound?.streamSettings?.sockopt?.dialMode)
+    }
+
+    @Test
     fun `the amneziawg outbound can be dumped for the end to end check`() {
         // The host check runs the app's own outbound through the real core, so
         // the JSON it runs has to be the JSON the app builds. The dump is written

@@ -165,6 +165,7 @@
     <string name="server_lab_xhttp_mode">حالت XHTTP</string>
     <string name="server_lab_xhttp_extra">خام JSON XHTTP Extra، قالب: { XHTTPObject }</string>
     <string name="server_lab_final_mask">JSON خام finalMask، قالب: { FinalMaskObject }</string>
+    <string name="server_lab_dial_mode" translatable="false">dialMode</string>
     <string name="server_lab_ech_config_list" translatable="false">echConfigList</string>
     <string name="server_lab_ech_outbound">JSON خام echOutbound، قالب: { OutboundObject }</string>
     <string name="toast_ech_outbound_needs_ech_config_list">echOutbound به echConfigList نیاز دارد</string>
@@ -723,6 +724,7 @@
     <string name="aether_psiphon_unavailable">این نسخه کلاینت سایفون را ندارد، پس پروفایل دارای سایفون نمی‌تواند وصل شود.</string>
     <string name="server_lab_aether_fingerprint">اثر انگشت TLS</string>
     <string name="server_lab_aether_exit_node">گره خروج (خالی = خروج مستقیم)</string>
+    <string name="server_lab_aether_exit_dial_mode" translatable="false">exit-node dialMode</string>
     <string name="server_lab_aether_masque_sni">‏SNI مَسک (پیش‌فرض www.cloudflare.com)</string>
     <string name="masque_sni_manager">مدیریت SNI مسک</string>
     <string name="masque_sni_manual_hint">نامی که دست‌دادن TLS مسک در ClientHello می‌فرستد. تست، ترافیک واقعی را از تونل عبور می‌دهد، نه فقط DNS یا یک دست‌دادن TLS.</string>

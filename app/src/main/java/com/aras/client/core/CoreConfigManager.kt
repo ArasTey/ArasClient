@@ -267,7 +267,7 @@ object CoreConfigManager {
                 protocol = "freedom",
                 settings = XrayConfig.OutboundBean.OutSettingsBean(),
                 mux = null,
-            )
+            ).also { CoreOutboundBuilder.applyDialMode(it, profile.dialMode) }
 
             resolved.ok -> resolved.single?.let { node ->
                 CoreOutboundBuilder.convert(node)?.apply {

@@ -46,6 +46,7 @@ object AmneziawgFmt : FmtBase() {
         // The keep-alive is the app's own addition to the link: without it the
         // peer's mapping expires after a few minutes and the tunnel goes quiet.
         config.keepAlive = queryParam["keepalive"]?.nullIfBlank()
+        config.dialMode = queryParam["dialMode"]?.nullIfBlank()
 
         config.junkPacketCount = queryParam["junkPacketCount"]?.nullIfBlank()
         config.junkPacketMinSize = queryParam["junkPacketMinSize"]?.nullIfBlank()
@@ -233,6 +234,7 @@ object AmneziawgFmt : FmtBase() {
             dicQuery["presharedkey"] = config.preSharedKey.removeWhiteSpace().orEmpty()
         }
         config.keepAlive?.nullIfBlank()?.let { dicQuery["keepalive"] = it }
+        config.dialMode?.nullIfBlank()?.let { dicQuery["dialMode"] = it }
         config.junkPacketCount?.nullIfBlank()?.let { dicQuery["junkPacketCount"] = it }
         config.junkPacketMinSize?.nullIfBlank()?.let { dicQuery["junkPacketMinSize"] = it }
         config.junkPacketMaxSize?.nullIfBlank()?.let { dicQuery["junkPacketMaxSize"] = it }

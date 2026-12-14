@@ -92,6 +92,7 @@ object AetherFmt : FmtBase() {
         config.aetherTorBridges = queryParam["tor_bridges"]?.let { AetherTorBridges.fromString(it).type }
         config.aetherTorBridgeLines = queryParam["bridges"]?.split(';')?.joinToString("\n")
         config.aetherTorRelays = queryParam["tor_relays"]?.let { AetherTorRelays.fromString(it).type }
+        config.dialMode = queryParam["dialMode"]
 
         // Zero Trust: the team and the way in. A link carries the credentials a phone
         // can carry; a one-time code sign-in still asks for the code on first run.
@@ -235,6 +236,7 @@ object AetherFmt : FmtBase() {
         config.aetherRouteDirect?.takeIf { it.isNotBlank() }?.let { query["route_direct"] = it }
         config.aetherUpstream?.takeIf { it.isNotBlank() }?.let { query["upstream"] = it }
         config.aetherKeepalive?.takeIf { it.isNotBlank() }?.let { query["keepalive"] = it }
+        config.dialMode?.takeIf { it.isNotBlank() }?.let { query["dialMode"] = it }
         config.aetherStartupSecs?.takeIf { it.isNotBlank() }?.let { query["startup_secs"] = it }
         config.aetherValidateSecs?.takeIf { it.isNotBlank() }?.let { query["validate_secs"] = it }
         config.aetherReconnectSecs?.takeIf { it.isNotBlank() }?.let { query["reconnect_secs"] = it }

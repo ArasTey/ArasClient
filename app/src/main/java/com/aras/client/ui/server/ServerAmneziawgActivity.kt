@@ -39,6 +39,7 @@ class ServerAmneziawgActivity : BaseServerActivity() {
         ) {
             CommonBasicFields(uiState)
             AmneziawgProtocolFields(uiState)
+            CommonDialModeField(uiState)
         }
     }
 

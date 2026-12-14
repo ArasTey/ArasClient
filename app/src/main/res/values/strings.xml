@@ -92,6 +92,7 @@
     <string name="aether_psiphon_unavailable">This build does not include the Psiphon client, so a profile with Psiphon cannot connect.</string>
     <string name="server_lab_aether_fingerprint">TLS fingerprint</string>
     <string name="server_lab_aether_exit_node">Exit node (blank = direct exit)</string>
+    <string name="server_lab_aether_exit_dial_mode" translatable="false">exit-node dialMode</string>
     <string name="server_lab_aether_masque_sni">MASQUE SNI (default www.cloudflare.com)</string>
     <string name="masque_sni_manager">MASQUE SNI Manager</string>
     <string name="masque_sni_manual_hint">The name the MASQUE TLS handshakes put in their ClientHello. A test passes real traffic through the tunnel, not just DNS or a TLS handshake.</string>
@@ -589,6 +590,7 @@
     <string name="server_lab_xdrive_secrets">XDRIVE secrets, comma separated</string>
     <string name="server_lab_xdrive_extra">XDRIVE extra raw JSON, format: { XDriveObject }</string>
     <string name="server_lab_final_mask">finalMask raw JSON, format: { FinalMaskObject }</string>
+    <string name="server_lab_dial_mode" translatable="false">dialMode</string>
     <string name="server_lab_ech_config_list" translatable="false">echConfigList</string>
     <string name="server_lab_ech_outbound">echOutbound raw JSON, format: { OutboundObject }</string>
     <string name="toast_ech_outbound_needs_ech_config_list">echOutbound requires echConfigList</string>

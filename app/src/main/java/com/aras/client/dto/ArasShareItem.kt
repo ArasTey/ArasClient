@@ -38,6 +38,7 @@ data class ArasShareItem(
     val EchOutbound: String?,
     val VerifyPeerCertByName: String?,
     val Finalmask: String?,
+    val DialMode: String?,
     val ProtoExtraObj: ArasProtocolExtraShareItem?,
     val TransportExtraObj: ArasTransportExtraShareItem?,
 ) {
@@ -147,6 +148,7 @@ data class ArasShareItem(
             xhttpMode = TransportExtraObj?.XhttpMode,
             xhttpExtra = TransportExtraObj?.XhttpExtra,
             finalMask = Finalmask,
+            dialMode = DialMode,
             security = StreamSecurity,
             sni = Sni,
             alpn = Alpn,

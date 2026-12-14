@@ -140,6 +140,7 @@ class ServerUiState(
     aetherPerf: String = "",
     aetherMark: String = "",
     finalMask: String = "",
+    dialMode: String = "",
     seed: String = "",
     kcpMtu: String = "",
     kcpTti: String = "",
@@ -280,6 +281,7 @@ class ServerUiState(
     var aetherPerf by mutableStateOf(aetherPerf)
     var aetherMark by mutableStateOf(aetherMark)
     var finalMask by mutableStateOf(finalMask)
+    var dialMode by mutableStateOf(dialMode)
     var seed by mutableStateOf(seed)
     var kcpMtu by mutableStateOf(kcpMtu)
     var kcpTti by mutableStateOf(kcpTti)
@@ -500,6 +502,7 @@ class ServerUiState(
             aetherPerf = AetherPerf.stored(aetherPerf),
             aetherMark = aetherMark.nullIfBlank(),
             finalMask = finalMask.nullIfBlank(),
+            dialMode = dialMode.nullIfBlank(),
             seed = seed.nullIfBlank(),
             kcpMtu = kcpMtu.toIntOrNull(),
             kcpTti = kcpTti.toIntOrNull(),
@@ -647,6 +650,7 @@ class ServerUiState(
                 aetherPerf = AetherPerf.fromString(initialConfig.aetherPerf).type,
                 aetherMark = initialConfig.aetherMark ?: "",
                 finalMask = initialConfig.finalMask ?: "",
+                dialMode = initialConfig.dialMode ?: "",
                 seed = initialConfig.seed ?: "",
                 kcpMtu = initialConfig.kcpMtu?.toString() ?: "",
                 kcpTti = initialConfig.kcpTti?.toString() ?: "",

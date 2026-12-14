@@ -41,6 +41,7 @@ object MasqueFmt : FmtBase() {
         config.remoteDNS = queryParam["remoteDNS"]?.nullIfBlank()
         config.pinnedCA256 = queryParam["pcs"]?.nullIfBlank()
         config.verifyPeerCertByName = queryParam["vcn"]?.nullIfBlank()
+        config.dialMode = queryParam["dialMode"]?.nullIfBlank()
 
         return config
     }
@@ -58,6 +59,7 @@ object MasqueFmt : FmtBase() {
         config.remoteDNS?.nullIfBlank()?.let { dicQuery["remoteDNS"] = it }
         config.pinnedCA256?.nullIfBlank()?.let { dicQuery["pcs"] = it }
         config.verifyPeerCertByName?.nullIfBlank()?.let { dicQuery["vcn"] = it }
+        config.dialMode?.nullIfBlank()?.let { dicQuery["dialMode"] = it }
 
         return toUri(config, null, dicQuery)
     }

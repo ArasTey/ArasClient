@@ -378,5 +378,12 @@
         <item>2</item>
     </string-array>
 
+    <string-array name="dial_mode_presets" translatable="false">
+        <item>oob.0</item>
+        <item>oob.0,0</item>
+        <item>ttl.10</item>
+        <item>Decoy222.auto.chatgpt.com</item>
+    </string-array>
+
 
 </resources>

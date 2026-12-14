@@ -36,6 +36,7 @@ data class ProfileItem(
     var xhttpMode: String? = null,
     var xhttpExtra: String? = null,
     var finalMask: String? = null,
+    var dialMode: String? = null,
 
     var security: String? = null,
     var sni: String? = null,

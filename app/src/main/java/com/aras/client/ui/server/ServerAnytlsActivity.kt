@@ -33,6 +33,7 @@ class ServerAnytlsActivity : BaseServerActivity() {
         ) {
             CommonBasicFields(uiState)
             AnytlsProtocolFields(uiState)
+            CommonDialModeField(uiState)
             CommonStreamSecurityFields(
                 state = uiState,
                 options = options,

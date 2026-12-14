@@ -263,6 +263,7 @@ abstract class BaseServerActivity : BaseComponentActivity() {
                 state.finalMask,
                 { state.finalMask = it }
             )
+            CommonDialModeField(state)
             if (state.network == NetworkType.WS.type || state.network == NetworkType.XHTTP.type) {
                 FormDropdownField(
                     stringResource(R.string.server_lab_browser_dialer),
@@ -272,6 +273,19 @@ abstract class BaseServerActivity : BaseComponentActivity() {
                 )
             }
         }
+    }
+
+    /** dialMode goes to streamSettings.sockopt, so every protocol offers it. */
+    @Composable
+    protected fun CommonDialModeField(state: ServerUiState) {
+        FormDropdownField(
+            label = stringResource(R.string.server_lab_dial_mode),
+            value = state.dialMode,
+            options = stringArrayResource(R.array.dial_mode_presets).toList(),
+            onValueChange = { state.dialMode = it },
+            editable = true,
+            defaultOption = stringResource(R.string.preset_default),
+        )
     }
 
     @Composable

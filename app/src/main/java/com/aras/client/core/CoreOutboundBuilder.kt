@@ -52,9 +52,41 @@ object CoreOutboundBuilder {
         }
 
         outbound ?: return null
+        // An Aether profile's outbound only reaches its core on the loopback address;
+        // its dialMode belongs to the exit-node its traffic leaves Xray by.
+        if (profileItem.configType !in setOf(
+                EConfigType.AETHER,
+                EConfigType.PSIPHON,
+                EConfigType.TOR,
+                EConfigType.MIERU
+            )
+        ) {
+            applyDialMode(outbound, profileItem)
+        }
         val ret = updateOutboundWithGlobalSettings(outbound)
         if (!ret) return null
         return outbound
+    }
+
+    /**
+     * Copies the profile dialMode into streamSettings.sockopt.dialMode.
+     *
+     * Only the dialMode field is written, so sockopt options set elsewhere
+     * (dialerProxy, domainStrategy, happyEyeballs, ...) are kept.
+     */
+    internal fun applyDialMode(outbound: OutboundBean, profileItem: ProfileItem) =
+        applyDialMode(outbound, profileItem.dialMode)
+
+    /** [applyDialMode] with the dialMode itself, as the exit-node of an Aether core takes its profile's. */
+    internal fun applyDialMode(outbound: OutboundBean, mode: String?) {
+        val dialMode = mode.nullIfBlank() ?: return
+        if (outbound.streamSettings == null) {
+            // WireGuard outbounds are built without streamSettings, but Xray still
+            // dials their endpoint with streamSettings.sockopt. Add one that carries
+            // only sockopt: network stays unset as there is no transport.
+            outbound.streamSettings = OutboundBean.StreamSettingsBean(network = null)
+        }
+        outbound.ensureSockopt().dialMode = dialMode
     }
 
     /** Applies global outbound options (mux, protocol-specific tweaks, etc.). */

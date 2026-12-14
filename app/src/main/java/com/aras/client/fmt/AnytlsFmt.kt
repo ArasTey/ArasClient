@@ -36,6 +36,7 @@ object AnytlsFmt : FmtBase() {
         config.insecure = queryParam["insecure"] == "1"
         config.alpn = queryParam["alpn"]?.nullIfBlank()
         config.fingerPrint = queryParam["fp"]?.nullIfBlank()
+        config.dialMode = queryParam["dialMode"]?.nullIfBlank()
 
         return config
     }
@@ -54,6 +55,7 @@ object AnytlsFmt : FmtBase() {
         }
         config.alpn?.nullIfBlank()?.let { dicQuery["alpn"] = it }
         config.fingerPrint?.nullIfBlank()?.let { dicQuery["fp"] = it }
+        config.dialMode?.nullIfBlank()?.let { dicQuery["dialMode"] = it }
 
         return toUri(config, config.password, dicQuery)
     }

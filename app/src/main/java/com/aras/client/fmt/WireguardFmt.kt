@@ -39,6 +39,7 @@ object WireguardFmt : FmtBase() {
         // The keep-alive is the app's own addition to the link: without it the
         // peer's mapping expires after a few minutes and the tunnel goes quiet.
         config.keepAlive = queryParam["keepalive"]?.nullIfBlank()
+        config.dialMode = queryParam["dialMode"]
 
         return config
     }
@@ -123,6 +124,7 @@ object WireguardFmt : FmtBase() {
             dicQuery["presharedkey"] = config.preSharedKey.removeWhiteSpace().orEmpty()
         }
         config.keepAlive?.nullIfBlank()?.let { dicQuery["keepalive"] = it }
+        config.dialMode?.nullIfBlank()?.let { dicQuery["dialMode"] = it }
 
         return toUri(config, config.secretKey, dicQuery)
     }
