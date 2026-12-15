@@ -402,7 +402,8 @@ class AetherCoreManagerTest {
         assertEquals("DE", h3.valueOf("--handshake-via"))
         assertTrue("--insecure" in h3)
 
-        // AUTO leaves the opener to the core; an IPv6 gateway or HTTP/2 drops the helper.
+        // AUTO leaves the opener to the core; HTTP/2 drops the helper, while an
+        // IPv6 gateway keeps it since aether 2.5.2 hands over on IPv6 as well.
         val auto = argumentsOf(
             profile { aetherProtocol = "masque"; aetherTransport = "h3"; aetherOpener = "auto"; aetherHandshakeVia = "DE" },
             10819,
@@ -421,7 +422,8 @@ class AetherCoreManagerTest {
             profile { aetherProtocol = "masque"; aetherTransport = "h3"; aetherIpVersion = "v6"; aetherHandshakeVia = "DE" },
             10819,
         )
-        assertNull(v6.valueOf("--handshake-via"))
+        assertEquals("v6", v6.valueOf("--ip"))
+        assertEquals("DE", v6.valueOf("--handshake-via"))
 
         // gool's NAT64 belongs to gool; auto is the core's own choice and stays out.
         val gool = argumentsOf(

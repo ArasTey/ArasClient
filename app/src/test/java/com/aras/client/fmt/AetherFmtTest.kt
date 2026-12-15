@@ -481,7 +481,7 @@ class AetherFmtTest {
 
     @Test
     fun `normalizing refuses a handshake helper the core cannot reach`() {
-        // The helper moves an HTTP/3 handshake, so HTTP/2 and an IPv6 gateway are out.
+        // The helper moves an HTTP/3 handshake, so HTTP/2 is out; aether 2.5.2 hands over on IPv6 too.
         val onH2 = AetherFmt.parse(
             "aether://198.51.100.7:443?protocol=masque&ip=v4&transport=h2&handshake_via=DE",
         )!!
@@ -490,7 +490,8 @@ class AetherFmtTest {
         val onV6 = AetherFmt.parse(
             "aether://198.51.100.7:443?protocol=masque&ip=v6&transport=h3&handshake_via=DE",
         )!!
-        assertEquals(AetherFmt.Problem.INVALID_HANDSHAKE_VIA, AetherFmt.normalize(onV6))
+        assertNull(AetherFmt.normalize(onV6))
+        assertEquals("DE", onV6.aetherHandshakeVia)
 
         val malformed = AetherFmt.parse(
             "aether://198.51.100.7:443?protocol=masque&ip=v4&transport=h3&handshake_via=Germany",

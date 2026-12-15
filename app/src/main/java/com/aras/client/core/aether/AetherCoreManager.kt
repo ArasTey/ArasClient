@@ -367,12 +367,10 @@ object AetherCoreManager {
                     ?.let { addAll(listOf("--opener", it.type)) }
                 // aether 2.5: the HTTP/3 handshake goes through a helper abroad and the
                 // connection moves to this line, so the exit stays in the helper's
-                // country. TCP cannot change its address, and an IPv6 gateway is not
-                // what psiphon or the proxy reaches, so the core refuses --h2 and -6.
-                if (AetherIpVersion.fromString(profile.aetherIpVersion) != AetherIpVersion.V6) {
-                    settingValue(profile.aetherHandshakeVia)
-                        ?.let { addAll(listOf("--handshake-via", it)) }
-                }
+                // country. TCP cannot change its address, so the core refuses --h2;
+                // aether 2.5.2 hands the connection over on IPv6 gateways as well.
+                settingValue(profile.aetherHandshakeVia)
+                    ?.let { addAll(listOf("--handshake-via", it)) }
             }
             // Encrypted Client Hello hides the server name of the MASQUE handshake.
             // aether 2.3: the key lookup and the name inside the encrypted hello

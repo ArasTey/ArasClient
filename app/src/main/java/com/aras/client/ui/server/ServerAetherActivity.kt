@@ -233,12 +233,12 @@ class ServerAetherActivity : BaseServerActivity() {
                     label = stringResource(R.string.aether_handshake_via_label),
                     value = uiState.aetherHandshakeVia,
                     onValueChange = { uiState.aetherHandshakeVia = it },
-                    enabled = overHttp3 && AetherIpVersion.fromString(uiState.aetherIpVersion) != AetherIpVersion.V6,
+                    enabled = overHttp3,
                     placeholder = stringResource(R.string.aether_handshake_via_hint),
                 )
-                if (!overHttp3 || AetherIpVersion.fromString(uiState.aetherIpVersion) == AetherIpVersion.V6) {
+                if (!overHttp3) {
                     Text(
-                        stringResource(R.string.aether_handshake_via_needs_h3_v4),
+                        stringResource(R.string.aether_handshake_via_needs_h3),
                         modifier = Modifier.padding(horizontal = 16.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

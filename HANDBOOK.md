@@ -168,7 +168,7 @@ which is why these are shipped rather than downloaded.
 | Library | Source | ABI |
 |---|---|---|
 | `libgojni.so` | built from source in CI | all four |
-| `libaether.so` | `CluvexStudio/Aether` v2.1.0, checksum verified | arm64-v8a, armeabi-v7a, x86_64 |
+| `libaether.so` | `patterniha/aether` v2.5.2, checksum verified | arm64-v8a, armeabi-v7a, x86_64 |
 | `libpsiphon-tunnel-core.so` | `enfein/mieru` v3.38.0 — actually Mieru's psiphon | arm64-v8a, armeabi-v7a, x86_64 |
 | `liblyrebird.so` | same tarball — Tor's pluggable transport | arm64-v8a, armeabi-v7a, x86_64 |
 | `libhev-socks5-tunnel.so`, `libhevsockstun.so` | prebuilt, long-standing | all four |

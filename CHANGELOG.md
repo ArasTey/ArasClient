@@ -14,6 +14,10 @@ when a version is tagged.
 
 ### Improved
 - The Aether editor's identity and advanced sections fold away, keeping the actions most profiles need within reach
+- Aether 2.5.2 hands the HTTP/3 connection over on IPv6 gateways too, so a handshake helper works on both IP versions
+
+### Fixed
+- Importing a link, shared text or QR code no longer replaces the profiles of the default group: the imported profiles join them, and a subscription update still replaces its own
 
 ## 1.9.4-beta
 

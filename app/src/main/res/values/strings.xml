@@ -236,8 +236,8 @@
     <string name="aether_quic_v2">Send the QUIC v2 packet</string>
     <string name="aether_handshake_via_label">Handshake via</string>
     <string name="aether_handshake_via_hint">DE, or socks5://host:port / http://host:port</string>
-    <string name="aether_handshake_via_needs_h3_v4">The handshake helper needs HTTP/3 and an IPv4 gateway.</string>
-    <string name="aether_handshake_via_bad">Use a two-letter region, or a socks5:// or http:// proxy URL. It needs HTTP/3 and an IPv4 gateway.</string>
+    <string name="aether_handshake_via_needs_h3">The handshake helper needs HTTP/3.</string>
+    <string name="aether_handshake_via_bad">Use a two-letter region, or a socks5:// or http:// proxy URL. It needs HTTP/3.</string>
     <string name="aether_gool_classic">Classic gool (WireGuard in WireGuard)</string>
     <string name="aether_nat64_label">NAT64 for the inner hop</string>
     <string name="aether_nat64_hint">auto, off, NL,GB or an IPv6 /96 prefix</string>

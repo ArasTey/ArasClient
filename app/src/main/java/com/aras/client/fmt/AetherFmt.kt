@@ -477,8 +477,8 @@ object AetherFmt : FmtBase() {
 
     /**
      * The helper the HTTP/3 handshake goes through: a two-letter region, where
-     * aether starts psiphon, or a socks5:// or http:// proxy URL. It needs HTTP/3
-     * and an IPv4 gateway, as the core refuses --h2 and -6 beside it.
+     * aether starts psiphon, or a socks5:// or http:// proxy URL. It needs HTTP/3,
+     * as the core refuses --h2 beside it; aether 2.5.2 hands over on IPv6 too.
      */
     private fun normalizeHandshakeVia(config: ProfileItem): Problem? {
         val protocol = AetherProtocol.fromString(config.aetherProtocol)
@@ -488,9 +488,6 @@ object AetherFmt : FmtBase() {
             return null
         }
         if (AetherTransport.fromString(config.aetherTransport) == AetherTransport.HTTP2) {
-            return Problem.INVALID_HANDSHAKE_VIA
-        }
-        if (AetherIpVersion.fromString(config.aetherIpVersion) == AetherIpVersion.V6) {
             return Problem.INVALID_HANDSHAKE_VIA
         }
         val region = text.uppercase()
