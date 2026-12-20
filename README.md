@@ -14,6 +14,7 @@
 **A modern, fast and feature-rich VPN client for Android.**
 
 [![Release](https://img.shields.io/github/v/release/ArasTey/ArasClient?style=for-the-badge&logo=github&color=0284c7&labelColor=101418)](https://github.com/ArasTey/ArasClient/releases)
+[![Total Downloads](https://img.shields.io/github/downloads/ArasTey/ArasClient/total?style=for-the-badge&logo=github&color=16a34a&label=TOTAL%20DOWNLOADS&labelColor=101418)](https://github.com/ArasTey/ArasClient/releases)
 [![License](https://img.shields.io/badge/GPL--3.0-licensed?style=for-the-badge&color=38bdf8&labelColor=101418)](LICENSE)
 [![Platform](https://img.shields.io/badge/Android-7.0%2B-3ddc84?style=for-the-badge&logo=android&labelColor=101418)]()
 [![Telegram](https://img.shields.io/badge/Telegram-%40imArasTey-26a5e4?style=for-the-badge&logo=telegram&labelColor=101418)](https://t.me/imArasTey)
