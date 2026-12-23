@@ -6,19 +6,20 @@ import com.google.zxing.DecodeHintType
 import com.google.zxing.MultiFormatReader
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeWriter
+import com.aras.client.util.QRCodeDecoder
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.nio.ByteBuffer
 
 class ScannerActivityTest {
 
-    @Test
-    fun paddedCameraRowsDecodeQrCode() {
-        val payload = "vless://00000000-0000-4000-8000-000000006007@example.com:443" +
-            "?encryption=none&security=tls&type=tcp#issue-6007-gallery"
-        val width = 320
-        val height = 320
-        val rowStride = width + 32
+    private val payload = "vless://00000000-0000-4000-8000-000000006007@example.com:443" +
+        "?encryption=none&security=tls&type=tcp#issue-6007-gallery"
+    private val width = 320
+    private val height = 320
+    private val rowStride = width + 32
+
+    private fun paddedYPlane(): ByteArray {
         val qrCode = QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, width, height)
         val paddedYPlane = ByteArray(rowStride * height)
 
@@ -30,9 +31,13 @@ class ScannerActivityTest {
                 paddedYPlane[y * rowStride + x] = (x + y).toByte()
             }
         }
+        return paddedYPlane
+    }
 
+    @Test
+    fun paddedCameraRowsDecodeQrCode() {
         val source = createYPlaneLuminanceSource(
-            buffer = ByteBuffer.wrap(paddedYPlane),
+            buffer = ByteBuffer.wrap(paddedYPlane()),
             width = width,
             height = height,
             rowStride = rowStride,
@@ -44,5 +49,11 @@ class ScannerActivityTest {
         val result = MultiFormatReader().decode(BinaryBitmap(HybridBinarizer(source)), hints)
 
         assertEquals(payload, result.text)
+    }
+
+    @Test
+    fun cameraFrameDecoderReadsPaddedRows() {
+        val decoder = QRCodeDecoder.CameraFrameDecoder()
+        assertEquals(payload, decoder.decode(ByteBuffer.wrap(paddedYPlane()), width, height, rowStride))
     }
 }

@@ -52,6 +52,7 @@ import com.aras.client.extension.toastSuccess
 import com.aras.client.extension.withLatinDigits
 import com.aras.client.handler.MmkvManager
 import com.aras.client.handler.SettingsManager
+import com.aras.client.helper.QRCodeScanContract
 import com.aras.client.ui.base.HelperBaseComponentActivity
 import com.aras.client.ui.compose.AppDropdownMenuItems
 import com.aras.client.ui.compose.AppTopBar
@@ -82,6 +83,9 @@ class UserAssetActivity : HelperBaseComponentActivity() {
 
     private val viewModel: UserAssetViewModel by viewModels()
     private val extDir by lazy { File(Utils.userAssetPath(this)) }
+    private val qrScanner = registerForActivityResult(QRCodeScanContract()) { url ->
+        if (url != null) importAsset(url)
+    }
     private val isLoadingState = MutableStateFlow(false)
     private val geoFilesSourceState = MutableStateFlow("")
 
@@ -108,7 +112,7 @@ class UserAssetActivity : HelperBaseComponentActivity() {
             },
             onAddFileClick = { showFileChooser() },
             onAddUrlClick = { startActivity(Intent(this, UserAssetUrlActivity::class.java)) },
-            onAddQrcodeClick = { importAssetFromQRcode() },
+            onAddQrcodeClick = { qrScanner.launch(Unit) },
             onDownloadClick = { downloadGeoFiles() },
             onEditAsset = { guid ->
                 startActivity(Intent(this, UserAssetUrlActivity::class.java).putExtra("assetId", guid))
@@ -184,15 +188,6 @@ class UserAssetActivity : HelperBaseComponentActivity() {
     } catch (e: Exception) {
         LogUtil.e(AppConfig.TAG, "Failed to get cursor name", e)
         null
-    }
-
-    private fun importAssetFromQRcode(): Boolean {
-        launchQRCodeScanner { scanResult ->
-            if (scanResult != null) {
-                importAsset(scanResult)
-            }
-        }
-        return true
     }
 
     private fun importAsset(url: String?): Boolean {

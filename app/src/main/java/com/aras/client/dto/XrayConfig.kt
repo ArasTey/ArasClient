@@ -340,7 +340,8 @@ data class XrayConfig(
                         val maxSplit: String? = null,
                         // noise
                         val reset: Int? = null,
-                        val noise: List<NoiseMaskBean>? = null
+                        val noise: List<NoiseMaskBean>? = null,
+                        val packetSize: String? = null
                     ) {
                         data class NoiseMaskBean(
                             val rand: String? = null,
@@ -493,6 +494,7 @@ data class XrayConfig(
 
     data class ObservatoryObject(
         val subjectSelector: List<String>,
+        @SerializedName("probeURL")
         val probeUrl: String,
         val probeInterval: String,
         val enableConcurrency: Boolean = false

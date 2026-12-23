@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -35,6 +36,7 @@ import com.aras.client.dto.TranslatorsParser
 import com.aras.client.ui.base.BaseComponentActivity
 import com.aras.client.ui.compose.AppTopBar
 import com.aras.client.ui.compose.NavigationBarsSpacer
+import com.aras.client.ui.compose.tvFocusRing
 import com.aras.client.util.Utils
 
 class TranslatorsActivity : BaseComponentActivity() {
@@ -121,6 +123,7 @@ private fun ContributorRow(displayName: String, linkUrl: String?) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .tvFocusRing(RoundedCornerShape(8.dp), width = 2.dp)
             .then(
                 if (isLink) {
                     Modifier.clickable(role = Role.Button) {

@@ -6,37 +6,24 @@ import com.aras.client.R
 import com.aras.client.ui.base.BaseViewModel
 import com.aras.client.util.LogUtil
 import com.aras.client.util.Utils
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 import java.io.IOException
 
 class LogcatViewModel(application: Application) : BaseViewModel(application) {
-    private val logsetsAll: MutableList<String> = mutableListOf()
+    private var allLogs: List<String> = emptyList()
     private var currentFilter: String = ""
 
     private val _filteredLogs = MutableStateFlow<List<String>>(emptyList())
     val filteredLogs: StateFlow<List<String>> = _filteredLogs.asStateFlow()
 
     fun loadLogcat() {
-        launchLoading {
-            try {
-                val lst = LinkedHashSet<String>()
-                lst.add("logcat")
-                lst.add("-d")
-                lst.add("-v")
-                lst.add("time")
-                lst.add("-s")
-                lst.add("GoLog,${AppConfig.ANG_PACKAGE},AndroidRuntime,System.err")
-                val process = Runtime.getRuntime().exec(lst.toTypedArray())
-                val allText = process.inputStream.bufferedReader().use { it.readLines() }.reversed()
-
-                logsetsAll.clear()
-                logsetsAll.addAll(allText)
-                applyFilter()
-            } catch (e: IOException) {
-                LogUtil.e(AppConfig.TAG, "Failed to get logcat", e)
-            }
+        runLogcat("-d", "-v", "time", "-s", "GoLog,${AppConfig.ANG_PACKAGE},AndroidRuntime,System.err") { lines ->
+            allLogs = lines.asReversed()
+            applyFilter()
         }
     }
 
@@ -47,17 +34,32 @@ class LogcatViewModel(application: Application) : BaseViewModel(application) {
     }
 
     fun clearLogcat() {
-        try {
-            val lst = LinkedHashSet<String>()
-            lst.add("logcat")
-            lst.add("-c")
-            val process = Runtime.getRuntime().exec(lst.toTypedArray())
-            process.waitFor()
-
-            logsetsAll.clear()
+        runLogcat("-c") {
+            allLogs = emptyList()
             _filteredLogs.value = emptyList()
-        } catch (e: IOException) {
-            LogUtil.e(AppConfig.TAG, "Failed to clear logcat", e)
+        }
+    }
+
+    private fun runLogcat(vararg args: String, onSuccess: (List<String>) -> Unit) {
+        if (isLoading.value) return
+        launchLoading {
+            try {
+                val lines = withContext(Dispatchers.IO) {
+                    val process = ProcessBuilder("logcat", *args).redirectErrorStream(true).start()
+                    try {
+                        val output = process.inputStream.bufferedReader().use { it.readLines() }
+                        val status = process.waitFor()
+                        if (status != 0) throw IOException("logcat exited with status $status")
+                        output
+                    } finally {
+                        process.destroy()
+                    }
+                }
+                onSuccess(lines)
+            } catch (e: IOException) {
+                LogUtil.e(AppConfig.TAG, "Failed to run logcat ${args.first()}", e)
+                toastError(R.string.toast_failure)
+            }
         }
     }
 
@@ -68,9 +70,9 @@ class LogcatViewModel(application: Application) : BaseViewModel(application) {
 
     private fun applyFilter() {
         _filteredLogs.value = if (currentFilter.isEmpty()) {
-            logsetsAll.toList()
+            allLogs
         } else {
-            logsetsAll.filter { it.contains(currentFilter) }
+            allLogs.filter { it.contains(currentFilter) }
         }
     }
 }

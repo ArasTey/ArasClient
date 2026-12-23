@@ -535,4 +535,12 @@
     <string name="connection_test_empty_message">دووسمندی نؽ</string>
     <string name="value_unknown">نا مؽخص</string>
 
+    <string name="action_start_scan">شروع اسکن</string>
+    <string name="action_stop_scan">توقف اسکن</string>
+    <string name="action_torch">چراغ‌قوه</string>
+    <string name="action_select_image">انتخاب عکس</string>
+    <string name="logcat_update">ورۊ کردن</string>
+    <string name="server_obfs_type">نوع موبهم سازی</string>
+    <string name="server_lab_min_packet_size">حداقل اندازه بسته (اختیاری، پیش‌فرض 512)</string>
+    <string name="server_lab_max_packet_size">حداکثر اندازه بسته (اختیاری، پیش‌فرض 1200)</string>
 </resources>

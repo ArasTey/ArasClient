@@ -74,6 +74,8 @@ object PsiphonServerList {
         }
         return try {
             val text = unpack(packed, SIGNING_KEY)
+            // On a fresh install the editor gets here before any core has made the folder.
+            workDir.mkdirs()
             // A daemon and an editor may both unpack a new list; each writes under a name
             // of its own, so a second writer cannot see a half-written file.
             val fresh = File(workDir, "$ENTRIES_FILE.${System.nanoTime()}.new")

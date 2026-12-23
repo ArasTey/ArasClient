@@ -4,6 +4,36 @@ Notable user-facing changes in each release. The full commit history is
 on GitHub; CI turns the matching section here into the release notes
 when a version is tagged.
 
+## Unreleased
+
+Ported PattNG 2.4.7-P84 and 2.4.7-P85, and updated the bundled cores. Nothing is released yet.
+
+### New
+- Hysteria2 Gecko support: pick the Gecko obfuscation type and its optional minimum and maximum packet sizes in the profile editor; `hysteria2://` links carry them both ways
+- Aether's TLS fingerprints now include shuffled-extension variants (`chrome-shuffle`, `chrome-120-shuffle`, `firefox-shuffle`, `semi-python-shuffle`, `go-shuffle`) in the fingerprint picker and shared links. Plain fingerprints keep BoringSSL's one extension order with the server name first, and the Chrome fingerprint no longer requests server padding
+
+### Improved
+- Aether's MASQUE default SNI is now `chatgpt.com` instead of `www.cloudflare.com`, in the editor hints and in the default note
+- TV and unified screens pick up PattNG's TV batches: focus rings on shared controls, Logcat's Update action, scanner image picking and camera fallback without a camera, and focusable About/Translators/Backup rows
+
+### Fixed
+- Importing a link, QR code or shared text no longer replaces the default group's profiles, and a blank subscription ID is handled when appending profiles
+- Switching subscription groups reuses cached profiles and invalidates the All group's order when a group is saved/edited; a cancelled test now flushes any results the service saved
+- Routing: process-scoped rules are skipped when no UID can match, app-specific routing exceptions no longer leak into global DNS/LAN policy, failed rule imports and preset writes are reported without replacing the previous rules, conflicting edits are blocked during an import, and cancelled imports stop before touching storage
+- Download URLs are validated before OkHttp requests are built, malformed URLs are rejected cleanly
+- QR scanning: large images are sampled to limit memory use, camera frames are decoded through a reusable ZXing frame decoder, imports are preserved across activity recreation, and the scanner falls back to an external/front camera or image picking on devices without a camera
+- Asset sources: saving an edited source now checks the storage write before removing the old download and leaves the editor open when the write fails; the old file is kept on failure
+- Profile editor restore keeps unfinished outbound values, incompatible TCP/KCP headers reset when the transport changes, and Hysteria2's stale Gecko packet sizes are cleared when obfuscation changes
+- Logcat keeps the displayed snapshot when a logcat command fails, reads/clears logs off the main thread, and exposes Update for TV
+- Backup: archive creation runs off the main thread, failed WebDAV settings saves are reported without replacing the saved configuration, and WebDAV settings refresh after a restore
+- The About licenses dialog and its scroll position survive activity recreation
+- Psiphon exit countries are available in the Aether editor on a fresh install, and Psiphon data creation creates missing directories
+
+### Under the hood
+- Updated the xray core and bindings to patterniha xray-core v26.12.22 / AndroidLibXrayLite `b80aef1`, keeping ArasClient's delay and egress probe
+- Updated Aether to 2.5.4 and `hev-socks5-tunnel` to 2.21.0 (rebuilt with ArasClient's package and emulated TLS)
+- Gradle wrapper bumped to 9.9.4
+
 ## 1.9.5
 
 ### New

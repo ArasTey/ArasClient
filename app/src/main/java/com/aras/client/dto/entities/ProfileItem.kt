@@ -74,7 +74,10 @@ data class ProfileItem(
     // Mimic packets I1..I5, one obfuscation spec per line. Blank means none.
     var mimicPackets: String? = null,
 
+    var obfs: String? = null,
     var obfsPassword: String? = null,
+    var minPacketSize: String? = null,
+    var maxPacketSize: String? = null,
     var portHopping: String? = null,
     var portHoppingInterval: String? = null,
 
@@ -238,6 +241,12 @@ data class ProfileItem(
         }
         return "${Utils.getIpv6Address(server)}:$serverPort"
     }
+
+    /** True when the profile uses Gecko obfuscation or carries its packet size bounds. */
+    fun isGeckoObfs(): Boolean =
+        obfs.equals("gecko", ignoreCase = true) ||
+            !minPacketSize.isNullOrEmpty() ||
+            !maxPacketSize.isNullOrEmpty()
 
     /**
      * Dedicated identity for "remove duplicate configurations".

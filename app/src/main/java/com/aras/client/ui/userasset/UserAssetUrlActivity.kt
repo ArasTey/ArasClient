@@ -23,6 +23,7 @@ import com.aras.client.AppConfig
 import com.aras.client.R
 import com.aras.client.dto.entities.AssetUrlItem
 import com.aras.client.extension.toast
+import com.aras.client.extension.toastError
 import com.aras.client.extension.toastSuccess
 import com.aras.client.handler.MmkvManager
 import com.aras.client.ui.base.BaseComponentActivity
@@ -39,7 +40,6 @@ class UserAssetUrlActivity : BaseComponentActivity() {
         const val ASSET_URL_QRCODE = "ASSET_URL_QRCODE"
     }
 
-    private val extDir by lazy { File(Utils.userAssetPath(this)) }
     private val editAssetId by lazy { intent.getStringExtra("assetId").orEmpty() }
     private lateinit var initialRemarks: String
     private lateinit var initialUrl: String
@@ -82,43 +82,44 @@ class UserAssetUrlActivity : BaseComponentActivity() {
     }
 
     private fun saveServer(remarks: String, url: String): Boolean {
-        var assetItem = MmkvManager.decodeAsset(editAssetId)
-        var assetId = editAssetId
-        if (assetItem != null) {
-            val file = extDir.resolve(assetItem.remarks)
-            if (file.exists()) {
-                try {
-                    file.delete()
-                } catch (e: Exception) {
-                    LogUtil.e(AppConfig.TAG, "Failed to delete asset file: ${file.path}", e)
-                }
-            }
-        } else {
-            assetId = Utils.getUuid()
-            assetItem = AssetUrlItem()
-        }
-
-        assetItem.remarks = remarks
-        assetItem.url = url
-
-        val assetList = MmkvManager.decodeAssetUrls()
-        if (assetList.any { it.assetUrl.remarks == assetItem.remarks && it.guid != assetId }) {
-            toast(R.string.msg_remark_is_duplicate)
-            return false
-        }
-        if (TextUtils.isEmpty(assetItem.remarks)) {
+        if (TextUtils.isEmpty(remarks)) {
             toast(R.string.sub_setting_remarks)
             return false
         }
-        if (TextUtils.isEmpty(assetItem.url)) {
+        if (TextUtils.isEmpty(url)) {
             toast(R.string.title_url)
             return false
         }
 
-        MmkvManager.encodeAsset(assetId, assetItem)
+        val assetList = MmkvManager.decodeAssetUrls()
+        if (assetList.any { it.assetUrl.remarks == remarks && it.guid != editAssetId }) {
+            toast(R.string.msg_remark_is_duplicate)
+            return false
+        }
+
+        val previous = assetList.firstOrNull { it.guid == editAssetId }?.assetUrl
+        val updated = previous?.copy(remarks = remarks, url = url) ?: AssetUrlItem(remarks = remarks, url = url)
+        if (!MmkvManager.encodeAsset(editAssetId, updated)) {
+            LogUtil.e(AppConfig.TAG, "Asset storage rejected the write")
+            toastError(R.string.toast_failure)
+            return false
+        }
+        if (previous != null && previous != updated) removeOldDownload(editAssetId, previous.remarks)
         toastSuccess(R.string.toast_success)
         finish()
         return true
+    }
+
+    private fun removeOldDownload(assetId: String, name: String) {
+        if (!isLocalAssetFileName(name)) return
+        val directory = Utils.userAssetPath(this)
+        if (directory.isEmpty()) return
+        val file = File(directory, name)
+        try {
+            if (file.isFile && !file.delete()) LogUtil.w(AppConfig.TAG, "Failed to delete old asset (asset=$assetId)")
+        } catch (e: Exception) {
+            LogUtil.e(AppConfig.TAG, "Failed to delete old asset (asset=$assetId)", e)
+        }
     }
 
     private fun deleteServer(): Boolean {

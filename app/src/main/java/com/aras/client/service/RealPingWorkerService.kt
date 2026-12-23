@@ -8,6 +8,7 @@ import com.aras.client.core.CoreNativeManager
 import com.aras.client.core.CoreServiceManager
 import com.aras.client.core.HelperProcessSupport
 import com.aras.client.core.IkeV2Manager
+import com.aras.client.core.PingTimeout
 import com.aras.client.dto.RealPingEvent
 import com.aras.client.dto.entities.ProfileItem
 import com.aras.client.enums.EConfigType
@@ -28,8 +29,12 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 
 internal object RealPingExecutionLimiter {
     // Custom profiles start complete Xray configs, exit-node profiles bind one fixed
@@ -57,6 +62,13 @@ class RealPingWorkerService(
     private val dispatcher = Executors.newFixedThreadPool(if (onlyTcp) concurrency * 2 else concurrency).asCoroutineDispatcher()
     private val scope = CoroutineScope(job + dispatcher + CoroutineName("RealPingBatchWorker"))
 
+    /** Fast mode mirrors PattNG's batch-based measurement; Standard is the existing Aras path. */
+    private val fastMode = SettingsManager.isFastPingMode()
+    private val batch = UUID.randomUUID().toString()
+    private val activeBatchIds = ConcurrentHashMap.newKeySet<String>()
+    private val cancelled = AtomicBoolean(false)
+    private val batchSequence = AtomicInteger(0)
+
     private val runningCount = AtomicInteger(0)
     private val totalCount = AtomicInteger(0)
 
@@ -66,15 +78,11 @@ class RealPingWorkerService(
             scope.launch {
                 runningCount.incrementAndGet()
                 try {
-                    val result = if (onlyTcp) {
-                        // A TCP handshake is the cheapest probe, but the protocols it
-                        // cannot speak (Aether, Mieru, Tor, Psiphon, WireGuard, h3-only
-                        // and the rest) answered -1 on every round while they connected
-                        // fine. They get the real probe instead of a permanent -1; the
-                        // configs TCP can reach keep the cheap path.
-                        startTcping(guid) ?: startRealPing(guid)
-                    } else {
-                        startRealPing(guid)
+                    val result = when {
+                        onlyTcp -> startTcping(guid)
+                            ?: if (fastMode) startFastPing(guid) else startRealPing(guid)
+                        fastMode -> startFastPing(guid)
+                        else -> startRealPing(guid)
                     }
                     if (scope.isActive) {
                         onEvent(
@@ -113,7 +121,17 @@ class RealPingWorkerService(
     }
 
     fun cancel() {
+        cancelled.set(true)
         job.cancel()
+        if (fastMode) {
+            // A measurement blocks its thread in the native core, where a cancelled
+            // coroutine does not reach it. Cancel the native batches on their own
+            // thread, never on the caller's (often the main thread).
+            val batches = activeBatchIds.toList()
+            thread(name = "RealPingCancel") {
+                batches.forEach { CoreNativeManager.cancelOutboundDelays(it) }
+            }
+        }
     }
 
     private fun close() {
@@ -146,35 +164,34 @@ class RealPingWorkerService(
         }
     }
 
+    /**
+     * Standard mode: Aras's existing measurement, bounded by one real five-second
+     * budget per profile across live tunnel, fallback endpoints, helper startup and
+     * the one helper warm-up retry.
+     */
     private suspend fun startRealPing(guid: String): PingResult {
         val retFailure = PingResult(-1L)
+        val deadline = PingTimeout.Deadline()
 
         val config = MmkvManager.decodeServerConfig(guid) ?: return retFailure
         // IKEv2 has no core outbound to probe: without a live platform session the
         // only measurable path is the gateway's plain TCP door, and when even that
         // is filtered the honest answer is the last measured delay, not a -1 that
         // would make a working profile look broken.
-        if (config.configType == EConfigType.IKEV2 &&
-            !(guid == MmkvManager.getSelectServer() && IkeV2Manager.isActive())
-        ) {
-            val tcp = startTcping(guid)
-            val result = if (tcp != null && tcp.delayMillis >= 0) tcp
-                else PingResult(
-                    ikev2LastDelays[guid]
-                        ?: MmkvManager.decodeServerLastMeasuredDelay(guid)
-                )
-            rememberIkev2Delay(guid, config, result.delayMillis)
-            return result
-        }
+        measureIkev2Fallback(guid, config, deadline)?.let { return it }
         // The profile the tunnel is running right now is measured through that tunnel —
         // the same instance and endpoints the bottom bar uses, so the card and the bar
         // cannot disagree. The fresh instance the probe builds keeps only the outbounds,
         // which is a different set of decisions than the live tunnel makes.
         if (guid == MmkvManager.getSelectServer()) {
-            val live = CoreServiceManager.measureLiveTunnelDelay()
+            val remaining = deadline.remainingMillis()
+            val live = if (remaining > 0L) CoreServiceManager.measureLiveTunnelDelay(remaining) else -1L
             if (live >= 0) {
                 rememberIkev2Delay(guid, config, live)
                 return PingResult(live)
+            }
+            if (deadline.expired()) {
+                return retFailure
             }
         }
         val chain = CoreConfigContextBuilder.resolveChainProfiles(context, guid)
@@ -204,15 +221,20 @@ class RealPingWorkerService(
                 return@run retFailure
             }
             try {
-                val first = measureOnce(configResult.content)
+                val first = measureOnce(configResult.content, deadline)
                 if (first.delayMillis >= 0 || !helperChain) {
                     rememberIkev2Delay(guid, config, first.delayMillis)
                     return@run first
                 }
                 // A helper that has just come up can lose the first probe while its
                 // listener settles; a second try is what turns a cold -1 into a delay.
+                val remaining = deadline.remainingMillis()
+                if (remaining <= 400L) {
+                    rememberIkev2Delay(guid, config, first.delayMillis)
+                    return@run first
+                }
                 delay(400L)
-                val second = measureOnce(configResult.content)
+                val second = measureOnce(configResult.content, deadline)
                 val picked = if (second.delayMillis >= 0) second else first
                 rememberIkev2Delay(guid, config, picked.delayMillis)
                 picked
@@ -222,16 +244,120 @@ class RealPingWorkerService(
         }
     }
 
-    private fun measureOnce(content: String): PingResult {
+    /**
+     * Fast mode: PattNG's ping gathering. A cheap TCP pre-check rejects a profile
+     * whose server port does not answer before building a config, the speed-test
+     * config is then measured in the native batch (one URL, like PattNG), and
+     * cancellation reaches the native call through its batch id.
+     */
+    private suspend fun startFastPing(guid: String): PingResult {
+        val retFailure = PingResult(-1L)
+        val deadline = PingTimeout.Deadline()
+        val config = MmkvManager.decodeServerConfig(guid) ?: return retFailure
+
+        measureIkev2Fallback(guid, config, deadline)?.let { return it }
+
+        if (canTcpPreCheck(config)) {
+            val url = config.server.orEmpty()
+            val port = config.serverPort.orEmpty().toInt()
+            val remaining = deadline.remainingMillis()
+            if (remaining <= 0L) return retFailure
+            // DNS and connect both block inside the socket call; the wall-clock
+            // budget keeps a slow resolver from stretching the ping past five seconds.
+            val tcpOutcome = PingTimeout.call(remaining) {
+                SpeedtestManager.socketConnectTime(
+                    url,
+                    port,
+                    minOf(1000L, remaining).toInt()
+                )
+            }
+            val tcpTime = if (tcpOutcome.timedOut) -1L else tcpOutcome.value ?: -1L
+            if (tcpTime < 0L || deadline.expired()) {
+                return retFailure
+            }
+        }
+
+        val chain = CoreConfigContextBuilder.resolveChainProfiles(context, guid)
+        val configResult = CoreConfigManager.getXrayConfig4Speedtest(context, guid)
+        if (!configResult.status) {
+            return retFailure
+        }
+        val helperChain = HelperProcessSupport.helperProfilesOf(chain).isNotEmpty()
+        val exclusive = helperChain || config.aetherExitNode.isNotNullEmpty() ||
+            config.configType == EConfigType.CUSTOM
+
+        return RealPingExecutionLimiter.run(exclusive) {
+            val helpers = HelperProcessSupport.acquire(context, chain)
+            if (!helpers.ok) {
+                LogUtil.w(AppConfig.TAG, "RealPingFast: ${helpers.error}")
+                HelperProcessSupport.release(helpers)
+                return@run retFailure
+            }
+            val batchId = "$batch:${batchSequence.incrementAndGet()}:$guid"
+            activeBatchIds.add(batchId)
+            try {
+                if (cancelled.get()) return@run retFailure
+                val remaining = deadline.remainingMillis()
+                if (remaining <= 0L) return@run retFailure
+                val delay = CoreNativeManager.measureOutboundDelayInBatch(
+                    config = configResult.content,
+                    testUrl = SettingsManager.getDelayTestUrl(),
+                    batch = batchId,
+                    timeoutMs = remaining,
+                    onTimeout = { CoreNativeManager.cancelOutboundDelays(batchId) }
+                )
+                rememberIkev2Delay(guid, config, delay)
+                PingResult(delay)
+            } finally {
+                activeBatchIds.remove(batchId)
+                HelperProcessSupport.release(helpers)
+            }
+        }
+    }
+
+    private fun measureIkev2Fallback(
+        guid: String,
+        config: ProfileItem,
+        deadline: PingTimeout.Deadline
+    ): PingResult? {
+        if (config.configType != EConfigType.IKEV2 ||
+            (guid == MmkvManager.getSelectServer() && IkeV2Manager.isActive())
+        ) {
+            return null
+        }
+        val tcp = startTcping(guid, deadline)
+        if (deadline.expired()) {
+            return PingResult(-1L)
+        }
+        val result = if (tcp != null && tcp.delayMillis >= 0) tcp
+            else PingResult(
+                ikev2LastDelays[guid]
+                    ?: MmkvManager.decodeServerLastMeasuredDelay(guid)
+            )
+        rememberIkev2Delay(guid, config, result.delayMillis)
+        return result
+    }
+
+    private fun measureOnce(
+        content: String,
+        deadline: PingTimeout.Deadline = PingTimeout.Deadline()
+    ): PingResult {
         val ipApiUrl = MmkvManager.decodeSettingsString(AppConfig.PREF_IP_API_URL)
             .takeIf { !it.isNullOrBlank() }
             ?: AppConfig.IP_API_URL
         for (url in delayTestUrls()) {
-            val info = CoreNativeManager.measureOutboundDelayWithInfo(content, url, ipApiUrl)
-                ?: continue
+            val remaining = deadline.remainingMillis()
+            if (remaining <= 0L) return PingResult(-1L)
+            val info = CoreNativeManager.measureOutboundDelayWithInfo(
+                content,
+                url,
+                ipApiUrl,
+                remaining
+            ) ?: continue
             if (info.getDelay() >= 0) {
                 return PingResult(info.getDelay(), info.getCountry(), info.getIP())
             }
+            if (deadline.expired()) return PingResult(-1L)
         }
         return PingResult(-1L)
     }
@@ -255,21 +381,17 @@ class RealPingWorkerService(
      * carrier-only tunnel, or one that only speaks over HTTP/3. Null sends the
      * caller to the real probe rather than reporting -1 for a profile that works.
      */
-    private fun startTcping(guid: String): PingResult? {
+    private fun startTcping(
+        guid: String,
+        deadline: PingTimeout.Deadline = PingTimeout.Deadline()
+    ): PingResult? {
         val config = MmkvManager.decodeServerConfig(guid) ?: return PingResult(-1L)
-        if (config.configType.isComplexType()
-            || config.configType == EConfigType.HYSTERIA2
-            || config.configType == EConfigType.WIREGUARD
-            || config.configType == EConfigType.AMNEZIAWG
-            || config.configType == EConfigType.ANYTLS
-            || config.configType == EConfigType.MASQUE
-            || config.configType == EConfigType.AETHER
-            || config.configType == EConfigType.MIERU
-            || config.configType.isCarrierOnly
-            || config.alpn?.split(',')?.all { it.trim().startsWith("h3") } == true
-        ) {
+        if (!canTcpPreCheck(config) && config.configType != EConfigType.IKEV2) {
             return null
         }
+        val remaining = deadline.remainingMillis()
+        if (remaining <= 0L) return PingResult(-1L)
+        val timeoutMs = minOf(1000L, remaining).toInt()
 
         val url = config.server.orEmpty()
         // IKEv2 speaks UDP only (serverPort is the cosmetic "500" of IKE), so no TCP
@@ -281,11 +403,34 @@ class RealPingWorkerService(
         } else {
             config.serverPort?.toIntOrNull() ?: return null
         }
-        val connectTime = if (config.configType == EConfigType.IKEV2) {
-            SpeedtestManager.socketRoundTripTime(url, port, 1000)
-        } else {
-            SpeedtestManager.socketConnectTime(url, port, 1000)
+        val outcome = PingTimeout.call(remaining) {
+            if (config.configType == EConfigType.IKEV2) {
+                SpeedtestManager.socketRoundTripTime(url, port, timeoutMs)
+            } else {
+                SpeedtestManager.socketConnectTime(url, port, timeoutMs)
+            }
         }
+        val connectTime = if (outcome.timedOut) -1L else outcome.value ?: -1L
         return PingResult(connectTime)
+    }
+
+    /**
+     * Protocols for which a direct TCP connect to serverPort is a meaningful
+     * pre-check. Mirrors PattNG's exclusions plus the Aras-only protocols whose
+     * configured server/port is not a plain TCP door (helpers, carrier-only, h3).
+     */
+    private fun canTcpPreCheck(config: ProfileItem): Boolean {
+        return !(config.configType.isComplexType()
+            || config.configType == EConfigType.HYSTERIA2
+            || config.configType == EConfigType.WIREGUARD
+            || config.configType == EConfigType.AMNEZIAWG
+            || config.configType == EConfigType.ANYTLS
+            || config.configType == EConfigType.MASQUE
+            || config.configType == EConfigType.AETHER
+            || config.configType == EConfigType.MIERU
+            || config.configType.isCarrierOnly
+            || config.alpn?.split(',')?.all { it.trim().startsWith("h3") } == true)
+            && config.server.isNotNullEmpty()
+            && config.serverPort?.toIntOrNull() != null
     }
 }

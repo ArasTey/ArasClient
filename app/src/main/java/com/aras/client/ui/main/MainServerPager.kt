@@ -87,6 +87,7 @@ import com.aras.client.ui.compose.ReorderableGridItem
 import com.aras.client.ui.compose.ReorderableListItem
 import com.aras.client.ui.compose.glassSelectionRing
 import com.aras.client.ui.compose.smartPingColor
+import com.aras.client.ui.compose.pingDelayText
 import com.aras.client.ui.compose.tvFocusRing
 import com.aras.client.ui.compose.verticalScrollbar
 import sh.calvin.reorderable.ReorderableItem
@@ -644,7 +645,10 @@ private fun ServerCardRow(
     val testResult = if (testDelayMillis == 0L || !showDelayChips) {
         ""
     } else {
-        stringResource(R.string.server_test_delay_value, testDelayMillis).withLatinDigits()
+        pingDelayText(
+            testDelayMillis,
+            stringResource(R.string.server_test_delay_value, testDelayMillis).withLatinDigits()
+        )
     }
     val selectedStateDescription = if (isSelected) {
         stringResource(R.string.acc_selected_server)

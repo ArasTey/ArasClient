@@ -299,8 +299,9 @@ class AetherCoreManagerTest {
 
     @Test
     fun `the masque sni reaches the core only when the profile selects one`() {
-        // DEFAULT leaves the option out, so the core sends www.cloudflare.com itself.
-        assertNull(
+        // DEFAULT sends chatgpt.com, as PattNG's default does.
+        assertEquals(
+            "chatgpt.com",
             argumentsOf(
                 profile { aetherProtocol = "masque"; aetherMasqueSniMode = "default"; aetherMasqueSni = "grok.com" },
                 10819,

@@ -579,4 +579,12 @@
     <string name="connection_test_empty_message">لا تتوفر تفاصيل</string>
     <string name="value_unknown">غير معروف</string>
 
+    <string name="action_start_scan">بدء المسح</string>
+    <string name="action_stop_scan">إيقاف المسح</string>
+    <string name="action_torch">مصباح</string>
+    <string name="action_select_image">اختيار صورة</string>
+    <string name="logcat_update">تحديث</string>
+    <string name="server_obfs_type">نوع التمويه</string>
+    <string name="server_lab_min_packet_size">الحد الأدنى لحجم الحزمة (اختياري، الافتراضي 512)</string>
+    <string name="server_lab_max_packet_size">الحد الأقصى لحجم الحزمة (اختياري، الافتراضي 1200)</string>
 </resources>

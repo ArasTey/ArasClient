@@ -129,18 +129,38 @@ object CoreServiceManager {
      * VPN is down or neither delay endpoint answers. Both delay endpoints are tried, the
      * same pair the bottom-bar measure uses.
      */
-    fun measureLiveTunnelDelay(): Long {
+    fun measureLiveTunnelDelay(timeoutMs: Long = AppConfig.PING_TIMEOUT_MS): Long {
         if (!isRunning()) return -1L
+        val deadline = PingTimeout.Deadline(timeoutMs)
         for (second in listOf(false, true)) {
-            val time = runCatching {
-                coreController.measureDelay(SettingsManager.getDelayTestUrl(second))
-            }.getOrElse {
-                LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to measure live delay", it)
-                -1L
-            }
+            val remaining = deadline.remainingMillis()
+            if (remaining <= 0L) return -1L
+            val time = measureCoreDelay(SettingsManager.getDelayTestUrl(second), remaining)
             if (time >= 0) return time
+            if (deadline.expired()) return -1L
         }
         return -1L
+    }
+
+    /**
+     * Measure one delay endpoint with a real wall-clock limit. The native call is
+     * blocked on its own daemon worker so the timeout holds even when JNI ignores
+     * interruption.
+     */
+    private fun measureCoreDelay(url: String, timeoutMs: Long): Long {
+        if (timeoutMs <= 0L) return -1L
+        val outcome = PingTimeout.call(timeoutMs) {
+            try {
+                coreController.measureDelay(url)
+            } catch (e: Exception) {
+                LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to measure delay", e)
+                -1L
+            }
+        }
+        if (outcome.error != null) {
+            LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to measure live delay", outcome.error)
+        }
+        return if (outcome.timedOut) -1L else outcome.value ?: -1L
     }
 
     /**
@@ -462,22 +482,13 @@ object CoreServiceManager {
             val service = getService() ?: return@launch
             val testedGuid = MmkvManager.getSelectServer()
             MmkvManager.clearServerTestCountry(testedGuid.orEmpty())
+            val deadline = PingTimeout.Deadline()
             var time = -1L
             var errorStr = ""
 
-            try {
-                time = coreController.measureDelay(SettingsManager.getDelayTestUrl())
-            } catch (e: Exception) {
-                LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to measure delay", e)
-                errorStr = e.message?.substringAfter("\":").orEmpty()
-            }
-            if (time == -1L) {
-                try {
-                    time = coreController.measureDelay(SettingsManager.getDelayTestUrl(true))
-                } catch (e: Exception) {
-                    LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to measure delay", e)
-                    errorStr = e.message?.substringAfter("\":").orEmpty()
-                }
+            time = measureCoreDelay(SettingsManager.getDelayTestUrl(), deadline.remainingMillis())
+            if (time == -1L && !deadline.expired()) {
+                time = measureCoreDelay(SettingsManager.getDelayTestUrl(true), deadline.remainingMillis())
             }
 
             val result = ConnectionTestResult(

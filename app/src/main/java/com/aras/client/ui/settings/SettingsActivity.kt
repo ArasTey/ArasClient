@@ -154,6 +154,7 @@ fun SettingsScreen(
     var delayTestUrl by rememberMmkvString(AppConfig.PREF_DELAY_TEST_URL, "")
     var realPingConcurrency by rememberMmkvString(AppConfig.PREF_REAL_PING_CONCURRENCY, "16")
     var ipApiUrl by rememberMmkvString(AppConfig.PREF_IP_API_URL, "")
+    var pingMode by rememberMmkvString(AppConfig.PREF_PING_MODE, AppConfig.DEFAULT_PING_MODE)
 
     val isVpn = mode == VPN
     val hevTunEnabled = isVpn && useHevTun
@@ -181,6 +182,11 @@ fun SettingsScreen(
     val observatoryLeastLoadMethodValues = stringArrayResource(R.array.observatory_least_load_method).toList()
     val modeEntries = stringArrayResource(R.array.mode_entries).toList()
     val modeValues = stringArrayResource(R.array.mode_value).toList()
+    val pingModeEntries = listOf(
+        stringResource(R.string.ping_mode_standard),
+        stringResource(R.string.ping_mode_fast)
+    )
+    val pingModeValues = listOf(AppConfig.PING_MODE_STANDARD, AppConfig.PING_MODE_FAST)
 
     Scaffold(
         contentWindowInsets = WindowInsets(0),
@@ -605,6 +611,13 @@ fun SettingsScreen(
                     summary = stringResource(R.string.summary_pref_is_booted),
                     checked = isBooted,
                     onCheckedChange = { isBooted = it }
+                )
+                SettingsListItem(
+                    title = stringResource(R.string.title_pref_ping_mode),
+                    entries = pingModeEntries,
+                    values = pingModeValues,
+                    selectedValue = pingMode,
+                    onSelected = { pingMode = it }
                 )
                 SettingsEditItem(
                     title = stringResource(R.string.title_pref_delay_test_url),

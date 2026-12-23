@@ -24,7 +24,7 @@ class MasqueSniTest {
         assertEquals(33, MasqueSniManager.DEFAULT_SNIS.size)
         assertEquals("chatgpt.com", MasqueSniManager.DEFAULT_SNIS.first())
         assertEquals("www.speedtest.net", MasqueSniManager.DEFAULT_SNIS.last())
-        assertEquals("www.cloudflare.com", MasqueSniManager.DEFAULT_SNI)
+        assertEquals("chatgpt.com", MasqueSniManager.DEFAULT_SNI)
         assertTrue(MasqueSniManager.DEFAULT_SNIS.contains("ws.chatgpt.com"))
     }
 
@@ -71,7 +71,7 @@ class MasqueSniTest {
 
     @Test
     fun `the active name is what the core is told`() {
-        assertNull(MasqueSniManager.activeSni(profile { aetherMasqueSniMode = "default"; aetherMasqueSni = "grok.com" }))
+        assertEquals("chatgpt.com", MasqueSniManager.activeSni(profile { aetherMasqueSniMode = "default"; aetherMasqueSni = "grok.com" }))
         assertEquals("grok.com", MasqueSniManager.activeSni(profile { aetherMasqueSniMode = "manual"; aetherMasqueSni = "grok.com" }))
         assertEquals("grok.com", MasqueSniManager.activeSni(profile { aetherMasqueSniMode = "custom"; aetherMasqueSni = "Grok.com" }))
         // A name the core would refuse is not one to send.

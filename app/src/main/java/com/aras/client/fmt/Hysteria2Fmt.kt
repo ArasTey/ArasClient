@@ -23,7 +23,7 @@ object Hysteria2Fmt : FmtBase() {
         val uri = URI(Utils.fixIllegalUrl(str))
         config.remarks = Utils.decodeURIComponent(uri.fragment.orEmpty()).let { it.ifEmpty { "none" } }
         config.server = uri.idnHost
-        config.serverPort = uri.port.toString()
+        config.serverPort = (if (uri.port == -1) AppConfig.DEFAULT_PORT else uri.port).toString()
         config.password = uri.userInfo
         config.security = AppConfig.TLS
         config.network = NetworkType.HYSTERIA.type
@@ -34,7 +34,14 @@ object Hysteria2Fmt : FmtBase() {
             getItemFormQuery(config, queryParam)
 
             config.security = queryParam["security"] ?: AppConfig.TLS
+            config.obfs = queryParam["obfs"]?.takeIf { !it.equals("none", ignoreCase = true) }
             config.obfsPassword = queryParam["obfs-password"]
+            config.minPacketSize = queryParam["minPacketSize"]
+            config.maxPacketSize = queryParam["maxPacketSize"]
+            if (config.isGeckoObfs()) {
+                if (config.minPacketSize.isNullOrEmpty()) config.minPacketSize = "512"
+                if (config.maxPacketSize.isNullOrEmpty()) config.maxPacketSize = "1200"
+            }
             config.portHopping = queryParam["mport"]
             // Read by the hysteria transport branch of the outbound builder; without
             // these a shared link silently loses the tunnel's bandwidth limits.
@@ -62,9 +69,14 @@ object Hysteria2Fmt : FmtBase() {
         config.alpn?.nullIfBlank()?.let { dicQuery["alpn"] = it }
         config.insecure.let { dicQuery["insecure"] = if (it == true) "1" else "0" }
 
-        if (config.obfsPassword.isNotNullEmpty()) {
-            dicQuery["obfs"] = "salamander"
+        val isGecko = config.isGeckoObfs()
+        if (config.obfsPassword.isNotNullEmpty() && !config.obfs.equals("none", ignoreCase = true)) {
+            dicQuery["obfs"] = if (isGecko) "gecko" else "salamander"
             dicQuery["obfs-password"] = config.obfsPassword.orEmpty()
+            if (isGecko) {
+                config.minPacketSize?.let { dicQuery["minPacketSize"] = it }
+                config.maxPacketSize?.let { dicQuery["maxPacketSize"] = it }
+            }
         }
         if (config.portHopping.isNotNullEmpty()) {
             dicQuery["mport"] = config.portHopping.orEmpty()
@@ -75,6 +87,9 @@ object Hysteria2Fmt : FmtBase() {
         if (config.pinnedCA256.isNotNullEmpty()) {
             dicQuery["pinSHA256"] = config.pinnedCA256.orEmpty()
         }
+        config.echConfigList?.nullIfBlank()?.let { dicQuery["ech"] = it }
+        config.echOutbound?.nullIfBlank()?.let { dicQuery["echOutbound"] = it }
+        config.finalMask?.nullIfBlank()?.let { dicQuery["fm"] = it }
         config.dialMode?.nullIfBlank()?.let { dicQuery["dialMode"] = it }
 
         return toUri(config, config.password, dicQuery)

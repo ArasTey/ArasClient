@@ -288,6 +288,9 @@
     <string name="title_pref_delay_test_url">URL آزمایش تأخیر واقعی</string>
     <string name="summary_pref_delay_test_url" translatable="false">URL</string>
     <string name="title_pref_real_ping_concurrency">آزمایش‌های هم‌زمان تأخیر واقعی</string>
+    <string name="title_pref_ping_mode">حالت پینگ</string>
+    <string name="ping_mode_standard">استاندارد</string>
+    <string name="ping_mode_fast">سریع (PattNG)</string>
 
     <string name="title_pref_ip_api_url">URL آزمایش اطلاعات اتصال فعلی</string>
     <string name="summary_pref_ip_api_url" translatable="false">URL</string>
@@ -725,7 +728,7 @@
     <string name="server_lab_aether_fingerprint">اثر انگشت TLS</string>
     <string name="server_lab_aether_exit_node">گره خروج (خالی = خروج مستقیم)</string>
     <string name="server_lab_aether_exit_dial_mode" translatable="false">exit-node dialMode</string>
-    <string name="server_lab_aether_masque_sni">‏SNI مَسک (پیش‌فرض www.cloudflare.com)</string>
+    <string name="server_lab_aether_masque_sni">‏SNI مَسک (پیش‌فرض chatgpt.com)</string>
     <string name="masque_sni_manager">مدیریت SNI مسک</string>
     <string name="masque_sni_manual_hint">نامی که دست‌دادن TLS مسک در ClientHello می‌فرستد. تست، ترافیک واقعی را از تونل عبور می‌دهد، نه فقط DNS یا یک دست‌دادن TLS.</string>
     <string name="masque_sni_handshake_label">میزبان:درگاه دست‌دادن</string>
@@ -736,7 +739,7 @@
     <string name="masque_sni_mode_auto">خودکار (اسکن)</string>
     <string name="masque_sni_mode_manual">دستی</string>
     <string name="masque_sni_mode_custom">دامنه دلخواه</string>
-    <string name="masque_sni_default_note">هسته نام خودش را می‌فرستد: www.cloudflare.com.</string>
+    <string name="masque_sni_default_note">پیش‌فرض chatgpt.com را می‌فرستد.</string>
     <string name="masque_sni_auto_note">هنگام اتصال، نام‌ها به ترتیب امتحان می‌شوند و اولین نامی که عبور کند روی همین پروفایل ذخیره می‌شود.</string>
     <string name="masque_sni_manual_label">‏SNI از فهرست</string>
     <string name="masque_sni_custom_label">دامنه SNI دلخواه</string>
@@ -932,7 +935,7 @@
     <string name="aether_fp_firefox_hint">دست‌دادن ClientHello فایرفاکس.</string>
     <string name="aether_fp_python_hint">مجموعه‌های پایتون، تا جای که هسته بتواند بفرستد.</string>
     <string name="aether_fp_go_hint">دست‌دادن ClientHello زبان Go.</string>
-    <string name="aether_masque_sni_hint">پیش‌فرض: www.cloudflare.com</string>
+    <string name="aether_masque_sni_hint">پیش‌فرض: chatgpt.com</string>
     <string name="aether_ech_hint">نام سرور را در زمان دست‌دادن پنهان می‌کند.</string>
     <string name="aether_fragment_toggle">تکه‌تکه کردن بسته‌های اول</string>
     <string name="aether_fragment_hint">فقط روی HTTP/2؛ در برابر بازرسی عمیق بسته کمک می‌کند.</string>
@@ -997,4 +1000,12 @@
     <string name="aether_opt_auto">خودکار</string>
     <string name="aether_opt_off">خاموش</string>
     <string name="aether_none_available">چیزی موجود نیست</string>
+    <string name="action_start_scan">شروع اسکن</string>
+    <string name="action_stop_scan">توقف اسکن</string>
+    <string name="action_torch">چراغ‌قوه</string>
+    <string name="action_select_image">انتخاب تصویر</string>
+    <string name="logcat_update">به‌روزرسانی</string>
+    <string name="server_obfs_type">نوع مبهم‌سازی</string>
+    <string name="server_lab_min_packet_size">حداقل اندازه بسته (اختیاری، پیش‌فرض 512)</string>
+    <string name="server_lab_max_packet_size">حداکثر اندازه بسته (اختیاری، پیش‌فرض 1200)</string>
 </resources>

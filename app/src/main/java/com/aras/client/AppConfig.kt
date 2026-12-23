@@ -134,6 +134,7 @@ object AppConfig {
     const val FREE_SUB_GUID = "aras_free_sub_builtin"
     const val FREE_SUB_URL = "https://raw.githubusercontent.com/ArasTey/ArasClient/main/free/free_sub.txt"
     const val PREF_REAL_PING_CONCURRENCY = "pref_real_ping_concurrency"
+    const val PREF_PING_MODE = "pref_ping_mode"
 
     /** Cache keys. */
     const val CACHE_SUBSCRIPTION_ID = "cache_subscription_id"
@@ -194,7 +195,12 @@ object AppConfig {
     const val TG_CHANNEL_URL = "https://t.me/imArasTey"
     const val DELAY_TEST_URL = "https://www.gstatic.com/generate_204"
     const val DELAY_TEST_URL2 = "https://www.google.com/generate_204"
-    const val OBSERVATORY_LEAST_PING_INTERVAL = "3m"
+    const val PING_MODE_STANDARD = "standard"
+    const val PING_MODE_FAST = "fast"
+    const val DEFAULT_PING_MODE = PING_MODE_STANDARD
+    const val PING_TIMEOUT_MS = 5000L
+    const val OBSERVATORY_LEAST_PING_INTERVAL = "5s"
+    const val OBSERVATORY_LEAST_PING_INTERVAL_OLD_DEFAULT = "3m"
     const val OBSERVATORY_LEAST_LOAD_INTERVAL = "5m"
     const val OBSERVATORY_LEAST_LOAD_METHOD = "HEAD"
     const val OBSERVATORY_LEAST_LOAD_SAMPLING = "2"

@@ -6,6 +6,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -94,7 +95,10 @@ fun AppTopBar(
                 if (navigationIcon != null) {
                     navigationIcon()
                 } else {
-                    IconButton(onClick = if (isSearchActive) onSearchClose else onBackClick) {
+                    IconButton(
+                        modifier = Modifier.tvFocusRing(CircleShape),
+                        onClick = if (isSearchActive) onSearchClose else onBackClick
+                    ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_arrow_back_24dp),
                             contentDescription = stringResource(R.string.acc_back)
@@ -152,7 +156,10 @@ private fun SearchInputField(
                 .focusRequester(focusRequester)
         )
         if (query.isNotEmpty()) {
-            IconButton(onClick = { onQueryChange("") }) {
+            IconButton(
+                modifier = Modifier.tvFocusRing(CircleShape),
+                onClick = { onQueryChange("") }
+            ) {
                 Icon(painterResource(android.R.drawable.ic_menu_close_clear_cancel), "Clear")
             }
         }
@@ -172,6 +179,7 @@ fun AppListItem(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .tvFocusRing(RoundedCornerShape(12.dp), width = 2.dp)
             .clickable { onCheckedChange(!checked) }
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -264,9 +272,10 @@ fun VersionInfoBlock(
 }
 
 @Composable
-fun ReorderableCollectionItemScope.reorderableDragHandle(): Modifier {
+fun ReorderableCollectionItemScope.reorderableDragHandle(enabled: Boolean = true): Modifier {
     val hapticFeedback = LocalHapticFeedback.current
     return Modifier.longPressDraggableHandle(
+        enabled = enabled,
         onDragStarted = {
             // Platform haptics honor the user's touch-feedback setting.
             hapticFeedback.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
@@ -277,6 +286,7 @@ fun ReorderableCollectionItemScope.reorderableDragHandle(): Modifier {
 @Composable
 fun ReorderableListItem(
     scope: ReorderableCollectionItemScope,
+    dragEnabled: Boolean = true,
     content: @Composable RowScope.() -> Unit
 ) {
     Surface(
@@ -287,7 +297,7 @@ fun ReorderableListItem(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(with(scope) { reorderableDragHandle() }),
+                .then(with(scope) { reorderableDragHandle(dragEnabled) }),
             verticalAlignment = Alignment.CenterVertically,
             content = content
         )

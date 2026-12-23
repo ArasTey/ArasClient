@@ -9,6 +9,7 @@ import com.aras.client.R
 import com.aras.client.dto.entities.ProfileItem
 import com.aras.client.enums.EConfigType
 import com.aras.client.extension.toast
+import com.aras.client.ui.compose.FormDropdownField
 import com.aras.client.ui.compose.FormTextField
 import com.aras.client.ui.compose.SettingsSwitchItem
 
@@ -56,11 +57,46 @@ class ServerHysteria2Activity : BaseServerActivity() {
             state.password,
             { state.password = it }
         )
-        FormTextField(
-            stringResource(R.string.server_obfs_password),
-            state.obfsPassword,
-            { state.obfsPassword = it }
+        val obfsOptions = listOf("none", "salamander", "gecko")
+        val selectedObfs = when {
+            state.obfs.equals("none", ignoreCase = true) -> "none"
+            state.obfs.equals("gecko", ignoreCase = true) -> "gecko"
+            state.minPacketSize.isNotBlank() || state.maxPacketSize.isNotBlank() -> "gecko"
+            state.obfs.equals("salamander", ignoreCase = true) || state.obfsPassword.isNotBlank() -> "salamander"
+            else -> "none"
+        }
+        FormDropdownField(
+            label = stringResource(R.string.server_obfs_type),
+            value = selectedObfs,
+            options = obfsOptions,
+            onValueChange = {
+                state.obfs = if (it == "none") "" else it
+                if (it == "none") state.obfsPassword = ""
+                if (it != "gecko") {
+                    state.minPacketSize = ""
+                    state.maxPacketSize = ""
+                }
+            }
         )
+        if (selectedObfs != "none") {
+            FormTextField(
+                stringResource(R.string.server_obfs_password),
+                state.obfsPassword,
+                { state.obfsPassword = it }
+            )
+            if (selectedObfs == "gecko") {
+                FormTextField(
+                    stringResource(R.string.server_lab_min_packet_size),
+                    state.minPacketSize,
+                    { state.minPacketSize = it }
+                )
+                FormTextField(
+                    stringResource(R.string.server_lab_max_packet_size),
+                    state.maxPacketSize,
+                    { state.maxPacketSize = it }
+                )
+            }
+        }
         FormTextField(
             stringResource(R.string.server_lab_port_hop),
             state.portHopping,

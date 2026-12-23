@@ -12,6 +12,10 @@ object ArasCore {
     fun checkVersionX() = libv2ray.Libv2ray.checkVersionX()
     fun measureOutboundDelay(config: String?, testUrl: String?) =
         libv2ray.Libv2ray.measureOutboundDelay(config, testUrl)
+    fun measureOutboundDelayInBatch(config: String?, testUrl: String?, batch: String?) =
+        libv2ray.Libv2ray.measureOutboundDelayInBatch(batch, config, testUrl)
+    fun cancelOutboundDelays(batch: String?) =
+        libv2ray.Libv2ray.cancelOutboundDelays(batch)
     fun measureOutboundDelayWithInfo(
         config: String?,
         testUrl: String?,

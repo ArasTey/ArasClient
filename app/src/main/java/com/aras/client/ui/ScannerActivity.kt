@@ -1,8 +1,12 @@
 package com.aras.client.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
-import android.graphics.BitmapFactory
+import android.hardware.camera2.CameraAccessException
+import android.hardware.camera2.CameraManager
 import android.os.Bundle
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.compose.CameraXViewfinder
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraControl
@@ -29,6 +33,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,18 +60,19 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.BinaryBitmap
-import com.google.zxing.DecodeHintType
-import com.google.zxing.MultiFormatReader
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.google.zxing.PlanarYUVLuminanceSource
-import com.google.zxing.common.HybridBinarizer
 import com.aras.client.AppConfig
 import com.aras.client.R
 import com.aras.client.enums.PermissionType
 import com.aras.client.extension.toast
 import com.aras.client.ui.base.HelperBaseComponentActivity
 import com.aras.client.ui.compose.AppTopBar
+import com.aras.client.ui.compose.tvFocusRing
 import com.aras.client.util.LogUtil
 import com.aras.client.util.QRCodeDecoder
 import java.nio.ByteBuffer
@@ -74,21 +80,38 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import android.util.Size as TargetSize
 
-private val qrReader = MultiFormatReader()
-
 class ScannerActivity : HelperBaseComponentActivity() {
 
+    companion object {
+        internal const val SCAN_RESULT = "SCAN_RESULT"
+    }
+
     private val uiState = mutableStateOf(ScannerUiState.IDLE)
+    private val hasCamera = mutableStateOf(true)
+    private val imagePicker = registerForActivityResult(ImagePicker()) { uri ->
+        if (uri != null) decodeImageFromUri(uri)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        startScan()
+        hasCamera.value = hasConnectedCamera()
+        if (hasCamera.value) startScan()
+    }
+
+    private fun hasConnectedCamera(): Boolean {
+        return try {
+            getSystemService(CameraManager::class.java)?.cameraIdList.orEmpty().isNotEmpty()
+        } catch (e: CameraAccessException) {
+            LogUtil.e(AppConfig.TAG, "QR scanner: failed to enumerate cameras", e)
+            false
+        }
     }
 
     @Composable
     override fun ScreenContent() {
         ScannerScreen(
             uiState = uiState.value,
+            hasCamera = hasCamera.value,
             onBackClick = { finish() },
             onSelectPhoto = { showFileChooser() },
             onStartScan = { startScan() },
@@ -98,6 +121,7 @@ class ScannerActivity : HelperBaseComponentActivity() {
     }
 
     private fun startScan() {
+        if (!hasCamera.value) return
         checkAndRequestPermission(PermissionType.CAMERA) {
             uiState.value = ScannerUiState.ACTIVE
         }
@@ -109,29 +133,43 @@ class ScannerActivity : HelperBaseComponentActivity() {
 
     private fun finished(text: String) {
         val intent = Intent()
-        intent.putExtra("SCAN_RESULT", text)
+        intent.putExtra(SCAN_RESULT, text)
         setResult(RESULT_OK, intent)
         finish()
     }
 
     private fun showFileChooser() {
-        launchFileChooser("image/*") { uri ->
-            if (uri == null) return@launchFileChooser
+        try {
+            imagePicker.launch("image/*")
+        } catch (e: ActivityNotFoundException) {
+            LogUtil.e(AppConfig.TAG, "QR image picker not found", e)
+            toast(R.string.toast_require_file_manager)
+        }
+    }
+
+    private fun decodeImageFromUri(uri: android.net.Uri) {
+        lifecycleScope.launch(Dispatchers.IO) {
             try {
-                val inputStream = contentResolver.openInputStream(uri)
-                val bitmap = BitmapFactory.decodeStream(inputStream)
-                inputStream?.close()
-                val text = QRCodeDecoder.syncDecodeQRCode(bitmap)
-                if (text.isNullOrEmpty()) {
-                    toast(R.string.toast_decoding_failed)
-                } else {
-                    finished(text)
+                val text = QRCodeDecoder.syncDecodeQRCode(contentResolver, uri)
+                withContext(Dispatchers.Main) {
+                    if (text.isNullOrEmpty()) {
+                        toast(R.string.toast_decoding_failed)
+                    } else {
+                        finished(text)
+                    }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 LogUtil.e(AppConfig.TAG, "Failed to decode QR code from file", e)
-                toast(R.string.toast_decoding_failed)
+                withContext(Dispatchers.Main) { toast(R.string.toast_decoding_failed) }
             }
         }
+    }
+
+    private class ImagePicker : ActivityResultContracts.GetContent() {
+        override fun createIntent(context: Context, input: String): Intent =
+            Intent.createChooser(super.createIntent(context, input), context.getString(R.string.title_file_chooser))
     }
 }
 
@@ -143,13 +181,14 @@ enum class ScannerUiState {
 @Composable
 fun ScannerScreen(
     uiState: ScannerUiState,
+    hasCamera: Boolean = true,
     onBackClick: () -> Unit,
     onSelectPhoto: () -> Unit,
     onStartScan: () -> Unit,
     onStopScan: () -> Unit,
     onScanResult: (String) -> Unit
 ) {
-    val isScanning = uiState == ScannerUiState.ACTIVE
+    val isScanning = hasCamera && uiState == ScannerUiState.ACTIVE
     var cameraControl by remember { mutableStateOf<CameraControl?>(null) }
     var hasTorch by remember { mutableStateOf(false) }
     var torchEnabled by rememberSaveable { mutableStateOf(false) }
@@ -161,31 +200,35 @@ fun ScannerScreen(
                 title = stringResource(R.string.menu_item_import_config_qrcode),
                 onBackClick = onBackClick,
                 actions = {
-                    IconButton(
-                        onClick = {
-                            if (isScanning) {
-                                if (torchEnabled) {
-                                    torchEnabled = false
-                                    cameraControl?.enableTorch(false)
+                    if (hasCamera) {
+                        IconButton(
+                            modifier = Modifier.tvFocusRing(CircleShape),
+                            onClick = {
+                                if (isScanning) {
+                                    if (torchEnabled) {
+                                        torchEnabled = false
+                                        cameraControl?.enableTorch(false)
+                                    }
+                                    onStopScan()
+                                } else {
+                                    onStartScan()
                                 }
-                                onStopScan()
-                            } else {
-                                onStartScan()
                             }
-                        }
-                    ) {
-                        Icon(
-                            painterResource(
-                                if (isScanning) R.drawable.ic_stop_24dp
-                                else R.drawable.ic_scan_24dp
-                            ),
-                            contentDescription = stringResource(
-                                if (isScanning) R.string.acc_stop_scanner else R.string.acc_start_scanner
+                        ) {
+                            Icon(
+                                painterResource(
+                                    if (isScanning) R.drawable.ic_stop_24dp
+                                    else R.drawable.ic_scan_24dp
+                                ),
+                                contentDescription = stringResource(
+                                    if (isScanning) R.string.acc_stop_scanner else R.string.acc_start_scanner
+                                )
                             )
-                        )
+                        }
                     }
                     if (isScanning && hasTorch) {
                         IconButton(
+                            modifier = Modifier.tvFocusRing(CircleShape),
                             onClick = {
                                 torchEnabled = !torchEnabled
                                 cameraControl?.enableTorch(torchEnabled)
@@ -203,7 +246,10 @@ fun ScannerScreen(
                             )
                         }
                     }
-                    IconButton(onClick = onSelectPhoto) {
+                    IconButton(
+                        modifier = Modifier.tvFocusRing(CircleShape),
+                        onClick = onSelectPhoto
+                    ) {
                         Icon(
                             painterResource(R.drawable.ic_image_24dp),
                             contentDescription = stringResource(R.string.acc_select_image)
@@ -218,9 +264,10 @@ fun ScannerScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            when (uiState) {
-                ScannerUiState.IDLE -> ScannerIdlePlaceholder(onStartClick = onStartScan)
-                ScannerUiState.ACTIVE -> {
+            when {
+                !hasCamera -> ScannerIdlePlaceholder(hasCamera = false, onStartClick = onSelectPhoto)
+                uiState == ScannerUiState.IDLE -> ScannerIdlePlaceholder(hasCamera = true, onStartClick = onStartScan)
+                else -> {
                     CameraXPreview(
                         onScanResult = onScanResult,
                         onCameraReady = { control, info ->
@@ -239,7 +286,7 @@ fun ScannerScreen(
 }
 
 @Composable
-private fun ScannerIdlePlaceholder(onStartClick: () -> Unit) {
+private fun ScannerIdlePlaceholder(hasCamera: Boolean, onStartClick: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -249,23 +296,29 @@ private fun ScannerIdlePlaceholder(onStartClick: () -> Unit) {
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(
-                painter = painterResource(R.drawable.ic_scan_24dp),
-                contentDescription = stringResource(R.string.acc_start_scanner),
+                painter = painterResource(if (hasCamera) R.drawable.ic_scan_24dp else R.drawable.ic_image_24dp),
+                contentDescription = stringResource(
+                    if (hasCamera) R.string.acc_start_scanner else R.string.acc_select_image
+                ),
                 modifier = Modifier.size(80.dp),
                 tint = MaterialTheme.colorScheme.primary
             )
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = stringResource(R.string.menu_item_scan_qrcode),
+                text = stringResource(
+                    if (hasCamera) R.string.menu_item_scan_qrcode else R.string.action_select_image
+                ),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.summary_scan_qrcode),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (hasCamera) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.summary_scan_qrcode),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
@@ -354,13 +407,14 @@ fun CameraXPreview(
             )
             .build()
 
+        val decoder = QRCodeDecoder.CameraFrameDecoder()
         val imageAnalysis = ImageAnalysis.Builder()
             .setResolutionSelector(resolutionSelector)
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
             .build()
             .apply {
                 setAnalyzer(analysisExecutor) { imageProxy ->
-                    processImageProxy(imageProxy, foundResult, onScanResult)
+                    processImageProxy(imageProxy, decoder, foundResult, onScanResult)
                 }
             }
 
@@ -373,9 +427,16 @@ fun CameraXPreview(
                 try {
                     cameraProvider = cameraProviderFuture.get()
                     cameraProvider?.unbindAll()
+                    val selector = when {
+                        cameraProvider?.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) == true ->
+                            CameraSelector.DEFAULT_BACK_CAMERA
+                        cameraProvider?.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA) == true ->
+                            CameraSelector.DEFAULT_FRONT_CAMERA
+                        else -> CameraSelector.Builder().addCameraFilter { cameras -> cameras.take(1) }.build()
+                    }
                     camera = cameraProvider?.bindToLifecycle(
                         lifecycleOwner,
-                        CameraSelector.DEFAULT_BACK_CAMERA,
+                        selector,
                         preview,
                         imageAnalysis
                     )
@@ -408,6 +469,7 @@ fun CameraXPreview(
 
 private fun processImageProxy(
     imageProxy: ImageProxy,
+    decoder: QRCodeDecoder.CameraFrameDecoder,
     foundResult: AtomicBoolean,
     onResult: (String) -> Unit
 ) {
@@ -416,23 +478,13 @@ private fun processImageProxy(
         return
     }
     try {
-        val width = imageProxy.width
-        val height = imageProxy.height
         val yPlane = imageProxy.planes[0]
-        val source = createYPlaneLuminanceSource(
-            buffer = yPlane.buffer,
-            width = width,
-            height = height,
-            rowStride = yPlane.rowStride,
+        val text = decoder.decode(
+            yPlane.buffer,
+            imageProxy.width,
+            imageProxy.height,
+            yPlane.rowStride,
         )
-        val binaryBitmap = BinaryBitmap(HybridBinarizer(source))
-        val hints = mapOf(
-            DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
-            DecodeHintType.TRY_HARDER to true,
-            DecodeHintType.CHARACTER_SET to "UTF-8"
-        )
-        val result = qrReader.decode(binaryBitmap, hints)
-        val text = result.text
         if (!text.isNullOrEmpty() && foundResult.compareAndSet(false, true)) {
             onResult(text)
         }

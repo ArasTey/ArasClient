@@ -45,7 +45,11 @@ class AetherFingerprintTest {
             }
         // The wire names PattNG writes into links.
         assertEquals(
-            listOf("chrome", "chrome-120", "firefox", "semi-python", "go"),
+            listOf(
+                "chrome", "chrome-120", "firefox", "semi-python", "go",
+                "chrome-shuffle", "chrome-120-shuffle", "firefox-shuffle",
+                "semi-python-shuffle", "go-shuffle",
+            ),
             AetherFingerprint.entries.map { it.type },
         )
     }
@@ -60,9 +64,10 @@ class AetherFingerprintTest {
         assertEquals("brotli", args.valueOf("--tls-cert-compression"))
         assertEquals("new", args.valueOf("--tls-alps"))
         assertEquals(CHROME_TRUST_ANCHORS, args.valueOf("--tls-trust-anchors"))
-        assertEquals("6000", args.valueOf("--tls-server-padding"))
+        assertNull(args.valueOf("--tls-server-padding"))
         assertEquals("--enable-ech-grease" in args, AetherFingerprint.CHROME.echGrease)
         assertTrue("--disable-ocsp-stapling" !in args)
+        assertTrue("--disable-extension-permutation" in args)
     }
 
     @Test
@@ -88,6 +93,22 @@ class AetherFingerprintTest {
         assertEquals("zlib:brotli:zstd", args.valueOf("--tls-cert-compression"))
         assertTrue("--disable-session-ticket" in args)
         assertTrue("--disable-extension-permutation" in args)
+    }
+
+    @Test
+    fun `plain fingerprints disable extension permutation and shuffled variants leave it out`() {
+        val pairs = listOf(
+            AetherFingerprint.CHROME to AetherFingerprint.CHROME_SHUFFLE,
+            AetherFingerprint.CHROME_120 to AetherFingerprint.CHROME_120_SHUFFLE,
+            AetherFingerprint.FIREFOX to AetherFingerprint.FIREFOX_SHUFFLE,
+            AetherFingerprint.SEMI_PYTHON to AetherFingerprint.SEMI_PYTHON_SHUFFLE,
+            AetherFingerprint.GO to AetherFingerprint.GO_SHUFFLE,
+        )
+        for ((plain, shuffled) in pairs) {
+            assertTrue(plain.arguments.last() == "--disable-extension-permutation")
+            assertTrue("--disable-extension-permutation" !in shuffled.arguments)
+            assertEquals(plain.arguments.dropLast(1), shuffled.arguments)
+        }
     }
 
     @Test

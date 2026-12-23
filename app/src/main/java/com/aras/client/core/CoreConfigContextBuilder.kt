@@ -69,7 +69,7 @@ object CoreConfigContextBuilder {
     internal fun calculateRoutingRegionForDns(
         rulesets: List<com.aras.client.dto.entities.RulesetItem>? = MmkvManager.decodeRoutingRulesets(),
     ): String? {
-        val rulesetItems = rulesets?.filter { it.enabled } ?: return null
+        val rulesetItems = rulesets?.filter { it.appliesToAllApps } ?: return null
         if (rulesetItems.size < 2) {
             return null
         }
@@ -293,7 +293,7 @@ object CoreConfigContextBuilder {
 
         rulesetItems
             .asSequence()
-            .filter { it.enabled }
+            .filter { it.appliesToAllApps }
             .filter { !it.domain.isNullOrEmpty() }
             .forEach { rule ->
                 val domains = GeoDataCodes.keepAvailableGeosite(rule.domain, availableGeositeCodes)

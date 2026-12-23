@@ -105,6 +105,22 @@ class PsiphonServerListTest {
     }
 
     @Test
+    fun `the entries are unpacked into a work folder no core has made yet`() {
+        // On a fresh install the Aether editor reads the list before any core has made the folder.
+        val bundled = File("src/main/assets/${PsiphonServerList.ASSET_NAME}")
+        val root = java.nio.file.Files.createTempDirectory("psiphon-list").toFile()
+        try {
+            val assets = File(root, "assets").apply { mkdirs() }
+            bundled.copyTo(File(assets, PsiphonServerList.ASSET_NAME))
+            val work = File(root, "aether")
+            val entries = requireNotNull(PsiphonServerList.entriesFile(assets, work))
+            assertEquals(PsiphonServerList.unpack(bundled.readBytes(), PsiphonServerList.SIGNING_KEY), entries.readText())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `the bundled list is present and signed with Psiphon's key`() {
         val asset = File("src/main/assets/${PsiphonServerList.ASSET_NAME}")
         assertTrue("${PsiphonServerList.ASSET_NAME} is not in the assets", asset.isFile)

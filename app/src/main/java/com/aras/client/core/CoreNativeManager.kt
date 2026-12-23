@@ -94,12 +94,45 @@ object CoreNativeManager {
      * @param testUrl The URL to test against
      * @return Delay in milliseconds, or -1 if test failed
      */
-    fun measureOutboundDelay(config: String, testUrl: String): Long {
-        return try {
+    fun measureOutboundDelay(
+        config: String,
+        testUrl: String,
+        timeoutMs: Long = AppConfig.PING_TIMEOUT_MS
+    ): Long {
+        val outcome = PingTimeout.call(timeoutMs) {
             ArasCore.measureOutboundDelay(config, testUrl)
+        }
+        return if (outcome.timedOut) -1L else outcome.value ?: -1L
+    }
+
+    /**
+     * Measure a delay as part of a native batch, honouring the real deadline.
+     * On timeout the native batch is cancelled so its worker does not linger.
+     */
+    fun measureOutboundDelayInBatch(
+        config: String,
+        testUrl: String,
+        batch: String,
+        timeoutMs: Long = AppConfig.PING_TIMEOUT_MS,
+        onTimeout: () -> Unit = { cancelOutboundDelays(batch) }
+    ): Long {
+        val outcome = PingTimeout.call(timeoutMs, onTimeout) {
+            ArasCore.measureOutboundDelayInBatch(config, testUrl, batch)
+        }
+        if (outcome.error != null) {
+            LogUtil.e(AppConfig.TAG, "Failed to measure outbound delay in batch", outcome.error)
+        }
+        return if (outcome.timedOut) -1L else outcome.value ?: -1L
+    }
+
+    /**
+     * Cancel every in-flight native measurement carrying [batch].
+     */
+    fun cancelOutboundDelays(batch: String) {
+        try {
+            ArasCore.cancelOutboundDelays(batch)
         } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to measure outbound delay", e)
-            -1L
+            LogUtil.e(AppConfig.TAG, "Failed to cancel outbound delays", e)
         }
     }
 
@@ -112,16 +145,27 @@ object CoreNativeManager {
      * @param ipApiUrl The IP API URL for egress country lookup
      * @return OutboundDelayResult with delay/country/ip, or null on failure
      */
-    fun measureOutboundDelayWithInfo(config: String, testUrl: String, ipApiUrl: String): libv2ray.OutboundDelayResult? {
-        return try {
-            ArasCore.measureOutboundDelayWithInfo(config, testUrl, ipApiUrl)?.also { r ->
-                // Kotlin property access on the gomobile proxy: keep nulls tidy.
-                if (r.getCountry()?.isBlank() == true) r.setCountry(null)
-                if (r.getIP()?.isBlank() == true) r.setIP(null)
+    fun measureOutboundDelayWithInfo(
+        config: String,
+        testUrl: String,
+        ipApiUrl: String,
+        timeoutMs: Long = AppConfig.PING_TIMEOUT_MS
+    ): libv2ray.OutboundDelayResult? {
+        val outcome = PingTimeout.call(timeoutMs) {
+            try {
+                ArasCore.measureOutboundDelayWithInfo(config, testUrl, ipApiUrl)
+            } catch (e: Exception) {
+                LogUtil.e(AppConfig.TAG, "Failed to measure outbound delay with info", e)
+                null
             }
-        } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to measure outbound delay with info", e)
-            null
+        }
+        if (outcome.error != null) {
+            LogUtil.e(AppConfig.TAG, "Failed to measure outbound delay with info", outcome.error)
+        }
+        return if (outcome.timedOut) null else outcome.value?.also { r ->
+            // Kotlin property access on the gomobile proxy: keep nulls tidy.
+            if (r.getCountry()?.isBlank() == true) r.setCountry(null)
+            if (r.getIP()?.isBlank() == true) r.setIP(null)
         }
     }
 

@@ -536,4 +536,12 @@
     <string name="connection_test_empty_message">không có thông tin chi tiết</string>
     <string name="value_unknown">không xác định</string>
 
+    <string name="action_start_scan">Bắt đầu quét</string>
+    <string name="action_stop_scan">Dừng quét</string>
+    <string name="action_torch">Đèn pin</string>
+    <string name="action_select_image">Chọn hình ảnh</string>
+    <string name="logcat_update">Cập nhật</string>
+    <string name="server_obfs_type">Loại Obfs</string>
+    <string name="server_lab_min_packet_size">Kích thước gói tin tối thiểu (tùy chọn, mặc định 512)</string>
+    <string name="server_lab_max_packet_size">Kích thước gói tin tối đa (tùy chọn, mặc định 1200)</string>
 </resources>

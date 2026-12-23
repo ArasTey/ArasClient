@@ -95,6 +95,7 @@ private fun SettingsItemRow(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 4.dp)
+            .tvFocusRing(RoundedCornerShape(14.dp), width = 2.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .then(

@@ -36,6 +36,7 @@ import com.aras.client.handler.ArasExportImportManager
 import com.aras.client.handler.MmkvManager
 import com.aras.client.handler.SettingsChangeManager
 import com.aras.client.handler.SettingsManager
+import com.aras.client.helper.QRCodeScanContract
 import com.aras.client.ui.AboutActivity
 import com.aras.client.ui.backup.BackupActivity
 import com.aras.client.ui.base.HelperBaseComponentActivity
@@ -88,6 +89,10 @@ class MainActivity : HelperBaseComponentActivity() {
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
             if (it.resultCode == RESULT_OK) startXray()
         }
+
+    private val qrScanner = registerForActivityResult(QRCodeScanContract()) { text ->
+        if (text != null) mainViewModel.onAction(MainAction.ImportBatchConfig(text))
+    }
 
     private val profileEditorLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -238,7 +243,7 @@ class MainActivity : HelperBaseComponentActivity() {
                 when (action) {
                     MainAction.ToggleService -> handleFabAction()
                     MainAction.TestCurrentServer -> handleLayoutTestClick()
-                    MainAction.ImportQRcode -> importQRcode()
+                    MainAction.ImportQRcode -> qrScanner.launch(Unit)
                     MainAction.ImportClipboard -> importClipboard()
                     MainAction.ImportConfigLocal -> importConfigLocal()
                     MainAction.ImportArascFile -> importArascFile()
@@ -507,14 +512,6 @@ class MainActivity : HelperBaseComponentActivity() {
             )
         }
         profileEditorLauncher.launch(intent)
-    }
-
-    private fun importQRcode() {
-        launchQRCodeScanner { scanResult ->
-            if (scanResult != null) {
-                mainViewModel.onAction(MainAction.ImportBatchConfig(scanResult))
-            }
-        }
     }
 
     private fun importClipboard() {

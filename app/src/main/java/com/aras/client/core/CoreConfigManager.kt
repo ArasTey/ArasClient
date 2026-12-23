@@ -689,7 +689,7 @@ object CoreConfigManager {
 
         val rulesetItems = MmkvManager.decodeRoutingRulesets()
         rulesetItems?.forEach { key ->
-            if (key.enabled && key.outboundTag == tag && !key.domain.isNullOrEmpty()) {
+            if (key.appliesToAllApps && key.outboundTag == tag && !key.domain.isNullOrEmpty()) {
                 key.domain?.forEach {
                     domain.add(it)
                 }
@@ -707,7 +707,7 @@ object CoreConfigManager {
 
         val rulesetItems = MmkvManager.decodeRoutingRulesets()
         rulesetItems?.forEach { key ->
-            if (key.enabled && !AppConfig.BUILTIN_OUTBOUND_TAGS.contains(key.outboundTag)
+            if (key.appliesToAllApps && !AppConfig.BUILTIN_OUTBOUND_TAGS.contains(key.outboundTag)
                 && !key.domain.isNullOrEmpty()
             ) {
                 key.domain?.forEach {
@@ -1359,6 +1359,14 @@ object CoreConfigManager {
         }
     }
 
+    internal fun buildUserRule(item: RulesetItem, resolveUids: (List<String>) -> List<String>): XrayConfig.RoutingBean.RulesBean? {
+        val rule = JsonUtil.fromJson(JsonUtil.toJson(item), XrayConfig.RoutingBean.RulesBean::class.java) ?: return null
+        val packages = item.process.orEmpty()
+        // Dropping only the process condition would apply the remaining conditions to every app.
+        if (packages.isNotEmpty()) rule.process = resolveUids(packages).ifEmpty { return null }
+        return rule
+    }
+
     /**
      * Convert one rule item and append it to routing rules.
      */
@@ -1373,7 +1381,10 @@ object CoreConfigManager {
             return
         }
 
-        val rule = JsonUtil.fromJson(JsonUtil.toJson(item), XrayConfig.RoutingBean.RulesBean::class.java) ?: return
+        val rule = buildUserRule(item) { packages ->
+            if (SettingsManager.canUseProcessRouting()) PackageUidResolver.packageNamesToUids(context, packages)
+            else emptyList()
+        } ?: return
 
         // A geo tag the installed data does not carry makes the core refuse to start.
         rule.domain = GeoDataCodes.keepAvailableGeosite(
@@ -1404,18 +1415,6 @@ object CoreConfigManager {
             rule.ip = updatedIpList
         }
 
-        if (SettingsManager.canUseProcessRouting()) {
-            // Convert process package names to UIDs
-            rule.process?.let { processList ->
-                if (processList.isNotEmpty()) {
-                    val uids = PackageUidResolver.packageNamesToUids(context, processList)
-                    rule.process = uids.ifEmpty { null }
-                }
-            }
-        } else {
-            rule.process = null
-        }
-
         val outboundTag = rule.outboundTag
 
         // Route rules targeting a custom policy-group tag should hit its balancer.
@@ -1441,16 +1440,21 @@ object CoreConfigManager {
     /**
      * Build balancer and probe settings from one policy-group strategy value.
      */
-    private fun buildBalancerStrategy(
+    internal fun buildBalancerStrategy(
         strategyType: BalancerStrategyType,
         selector: List<String>,
         balancerTag: String = AppConfig.TAG_BALANCER,
         fallbackTag: String? = null,
     ): BalancerStrategy {
-        val probeUrl = MmkvManager.decodeSettingsString(AppConfig.PREF_DELAY_TEST_URL) ?: AppConfig.DELAY_TEST_URL
+        val probeUrl = MmkvManager.decodeSettingsString(AppConfig.PREF_DELAY_TEST_URL)
+            ?.takeIf { it.isNotBlank() } ?: AppConfig.DELAY_TEST_URL
         val leastPingInterval = decodeObservatoryDuration(AppConfig.PREF_OBSERVATORY_LEAST_PING_INTERVAL, AppConfig.OBSERVATORY_LEAST_PING_INTERVAL)
         val leastLoadInterval = decodeObservatoryDuration(AppConfig.PREF_OBSERVATORY_LEAST_LOAD_INTERVAL, AppConfig.OBSERVATORY_LEAST_LOAD_INTERVAL)
-        val leastLoadMethod = MmkvManager.decodeSettingsString(AppConfig.PREF_OBSERVATORY_LEAST_LOAD_METHOD, AppConfig.OBSERVATORY_LEAST_LOAD_METHOD)
+        val leastLoadMethod = MmkvManager.decodeSettingsString(AppConfig.PREF_OBSERVATORY_LEAST_LOAD_METHOD)
+            ?.trim()
+            ?.uppercase()
+            ?.takeIf { it == "HEAD" || it == "GET" }
+            ?: AppConfig.OBSERVATORY_LEAST_LOAD_METHOD
         val leastLoadSampling = decodeObservatorySampling()
         val leastLoadTimeout = decodeObservatoryDuration(AppConfig.PREF_OBSERVATORY_LEAST_LOAD_TIMEOUT, AppConfig.OBSERVATORY_LEAST_LOAD_TIMEOUT)
         val balancer = XrayConfig.RoutingBean.BalancerBean(
@@ -1502,7 +1506,7 @@ object CoreConfigManager {
     /**
      * Carry balancer data plus optional probe settings for later merge.
      */
-    private data class BalancerStrategy(
+    internal data class BalancerStrategy(
         val balancer: XrayConfig.RoutingBean.BalancerBean,
         val observatory: XrayConfig.ObservatoryObject? = null,
         val burstObservatory: XrayConfig.BurstObservatoryObject? = null,

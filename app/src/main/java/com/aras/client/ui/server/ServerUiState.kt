@@ -2,7 +2,7 @@ package com.aras.client.ui.server
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import com.aras.client.AppConfig.DEFAULT_PORT
 import com.aras.client.AppConfig.REALITY
@@ -52,7 +52,10 @@ class ServerUiState(
     cookiePacketJunkHeader: String = "",
     transportPacketJunkHeader: String = "",
     mimicPackets: String = "",
+    obfs: String = "",
     obfsPassword: String = "",
+    minPacketSize: String = "",
+    maxPacketSize: String = "",
     portHopping: String = "",
     portHoppingInterval: String = "",
     bandwidthDown: String = "",
@@ -187,7 +190,10 @@ class ServerUiState(
     var cookiePacketJunkHeader by mutableStateOf(cookiePacketJunkHeader)
     var transportPacketJunkHeader by mutableStateOf(transportPacketJunkHeader)
     var mimicPackets by mutableStateOf(mimicPackets)
+    var obfs by mutableStateOf(obfs)
     var obfsPassword by mutableStateOf(obfsPassword)
+    var minPacketSize by mutableStateOf(minPacketSize)
+    var maxPacketSize by mutableStateOf(maxPacketSize)
     var portHopping by mutableStateOf(portHopping)
     var portHoppingInterval by mutableStateOf(portHoppingInterval)
     var bandwidthDown by mutableStateOf(bandwidthDown)
@@ -355,7 +361,10 @@ class ServerUiState(
             cookiePacketJunkHeader = if (isAmneziawg) cookiePacketJunkHeader.nullIfBlank() else null,
             transportPacketJunkHeader = if (isAmneziawg) transportPacketJunkHeader.nullIfBlank() else null,
         mimicPackets = if (isAmneziawg) mimicPackets.nullIfBlank() else null,
+            obfs = if (isHysteria2) obfs.nullIfBlank() else null,
             obfsPassword = if (isHysteria2) obfsPassword else null,
+            minPacketSize = if (isHysteria2) minPacketSize.nullIfBlank() else null,
+            maxPacketSize = if (isHysteria2) maxPacketSize.nullIfBlank() else null,
             portHopping = if (isHysteria2) portHopping else null,
             portHoppingInterval = if (isHysteria2) portHoppingInterval else null,
             bandwidthDown = if (isHysteria2) bandwidthDown else null,
@@ -527,6 +536,26 @@ class ServerUiState(
         )
     }
 
+    // Preserve temporarily hidden fields without changing what a permanent save writes.
+    private fun draftSnapshot() = toProfileItem(ProfileItem.create(configType)).also { draft ->
+        if (draft.publicKey == null) draft.publicKey = publicKeyReality
+        draft.xhttpExtra = xhttpExtra
+        draft.xdriveService = xdriveService
+        draft.xdriveSecrets = xdriveSecrets
+        draft.xdriveExtra = xdriveExtra
+        draft.browserDialerMode = browserDialerMode
+        // Psiphon's and Tor's options, which a profile stores only while it uses them.
+        draft.aetherPsiphonMode = aetherPsiphonMode
+        draft.aetherPsiphonCdnIps = aetherPsiphonCdnIps
+        draft.aetherPsiphonCdnSni = aetherPsiphonCdnSni
+        draft.aetherPsiphonCdnSets = aetherPsiphonCdnSets
+        draft.aetherPsiphonRegion = aetherPsiphonRegion
+        draft.aetherPsiphonBundledList = aetherPsiphonBundledList
+        draft.aetherTorBridges = aetherTorBridges
+        draft.aetherTorBridgeLines = aetherTorBridgeLines
+        draft.aetherTorRelays = aetherTorRelays
+    }
+
     companion object {
         fun fromProfileItem(
             initialConfig: ProfileItem
@@ -561,7 +590,10 @@ class ServerUiState(
                 cookiePacketJunkHeader = initialConfig.cookiePacketJunkHeader ?: "",
                 transportPacketJunkHeader = initialConfig.transportPacketJunkHeader ?: "",
         mimicPackets = initialConfig.mimicPackets ?: "",
+                obfs = initialConfig.obfs ?: "",
                 obfsPassword = initialConfig.obfsPassword ?: "",
+                minPacketSize = initialConfig.minPacketSize ?: "",
+                maxPacketSize = initialConfig.maxPacketSize ?: "",
                 portHopping = initialConfig.portHopping ?: "",
                 portHoppingInterval = initialConfig.portHoppingInterval ?: "",
                 bandwidthDown = initialConfig.bandwidthDown ?: "",
@@ -676,11 +708,16 @@ class ServerUiState(
             initialConfig: ProfileItem
         ): ServerUiState = fromProfileItem(initialConfig)
 
-        val Saver: Saver<ServerUiState, String> = Saver(
-            save = { JsonUtil.toJson(it.toProfileItem(ProfileItem.create(it.configType))) },
-            restore = { saved ->
-                JsonUtil.fromJsonSafe(saved, ProfileItem::class.java)?.let {
-                    fromProfileItem(it)
+        // ProfileItem stores these three text inputs as integers, losing empty or unfinished values.
+        val Saver = listSaver<ServerUiState, String>(
+            save = { listOf(JsonUtil.toJson(it.draftSnapshot()), it.mtu, it.kcpMtu, it.kcpTti) },
+            restore = { (json, mtuText, kcpMtuText, kcpTtiText) ->
+                JsonUtil.fromJsonSafe(json, ProfileItem::class.java)?.let { profile ->
+                    fromProfileItem(profile).apply {
+                        mtu = mtuText
+                        kcpMtu = kcpMtuText
+                        kcpTti = kcpTtiText
+                    }
                 }
             }
         )

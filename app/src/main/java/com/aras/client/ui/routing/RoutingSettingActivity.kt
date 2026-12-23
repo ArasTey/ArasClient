@@ -50,6 +50,7 @@ import com.aras.client.extension.toastError
 import com.aras.client.extension.toastSuccess
 import com.aras.client.handler.MmkvManager
 import com.aras.client.handler.SettingsManager
+import com.aras.client.helper.QRCodeScanContract
 import com.aras.client.ui.base.HelperBaseComponentActivity
 import com.aras.client.ui.compose.AppDropdownMenuItems
 import com.aras.client.ui.compose.AppTopBar
@@ -89,6 +90,9 @@ private enum class RoutingPreset(val type: RoutingType, @StringRes val labelRes:
 class RoutingSettingActivity : HelperBaseComponentActivity() {
     private val viewModel: RoutingSettingsViewModel by viewModels()
     private val domainStrategyState = MutableStateFlow("")
+    private val qrScanner = registerForActivityResult(QRCodeScanContract()) { text ->
+        if (text != null) viewModel.importRulesets(text)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -127,65 +131,19 @@ class RoutingSettingActivity : HelperBaseComponentActivity() {
     }
 
     private fun importPredefined(type: RoutingType) {
-        lifecycleScope.launch(Dispatchers.IO) {
-            try {
-                SettingsManager.resetRoutingRulesetsFromPresets(this@RoutingSettingActivity, type)
-                launch(Dispatchers.Main) {
-                    viewModel.reload()
-                    toastSuccess(R.string.toast_success)
-                }
-            } catch (e: Exception) {
-                LogUtil.e(AppConfig.TAG, "Failed to import predefined ruleset", e)
-            }
-        }
+        viewModel.importPredefined(type)
     }
 
     private fun importFromClipboard() {
-        val clipboard = try {
-            Utils.getClipboard(this)
-        } catch (e: Exception) {
-            toastError(R.string.toast_failure)
-            return
-        }
-        lifecycleScope.launch(Dispatchers.IO) {
-            val result = SettingsManager.resetRoutingRulesets(clipboard)
-            withContext(Dispatchers.Main) {
-                if (result) {
-                    viewModel.reload()
-                    toastSuccess(R.string.toast_success)
-                } else {
-                    toastError(R.string.toast_failure)
-                }
-            }
-        }
+        viewModel.importFromClipboard()
     }
 
     private fun importQRcode() {
-        launchQRCodeScanner { scanResult ->
-            if (scanResult != null) {
-                lifecycleScope.launch(Dispatchers.IO) {
-                    val result = SettingsManager.resetRoutingRulesets(scanResult)
-                    withContext(Dispatchers.Main) {
-                        if (result) {
-                            viewModel.reload()
-                            toastSuccess(R.string.toast_success)
-                        } else {
-                            toastError(R.string.toast_failure)
-                        }
-                    }
-                }
-            }
-        }
+        qrScanner.launch(Unit)
     }
 
     private fun export2Clipboard() {
-        val rulesetList = MmkvManager.decodeRoutingRulesets()
-        if (rulesetList.isNullOrEmpty()) {
-            toastError(R.string.toast_failure)
-        } else {
-            Utils.setClipboard(this, JsonUtil.toJson(rulesetList))
-            toastSuccess(R.string.toast_success)
-        }
+        viewModel.exportToClipboard()
     }
 }
 
@@ -203,6 +161,7 @@ fun RoutingSettingScreen(
     onExportClipboard: () -> Unit
 ) {
     val rulesets by viewModel.rulesetsFlow.collectAsStateWithLifecycle()
+    val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val domainStrategy by domainStrategyState.collectAsState()
     var showMenu by remember { mutableStateOf(false) }
     var showPresetDialog by remember { mutableStateOf(false) }
@@ -222,15 +181,16 @@ fun RoutingSettingScreen(
             AppTopBar(
                 title = stringResource(R.string.routing_settings_title),
                 onBackClick = onBackClick,
+                isLoading = isLoading,
                 actions = {
-                    IconButton(onClick = onAddRule) {
+                    IconButton(onClick = onAddRule, enabled = !isLoading) {
                         Icon(
                             painterResource(R.drawable.ic_add_24dp),
                             contentDescription = stringResource(R.string.acc_add_rule)
                         )
                     }
                     Box {
-                        IconButton(onClick = { showMenu = true }) {
+                        IconButton(onClick = { showMenu = true }, enabled = !isLoading) {
                             Icon(
                                 painterResource(R.drawable.ic_more_vert_24dp),
                                 contentDescription = stringResource(R.string.acc_more)
@@ -285,12 +245,14 @@ fun RoutingSettingScreen(
                 items = rulesets,
                 key = { _, ruleset -> ruleset.id }
             ) { index, ruleset ->
-                ReorderableItem(reorderableState, key = ruleset.id) { _ ->
+                ReorderableItem(reorderableState, key = ruleset.id, enabled = !isLoading) { _ ->
                     ReorderableListItem(
-                        scope = this
+                        scope = this,
+                        dragEnabled = !isLoading
                     ) {
                         RoutingRulesetItem(
                             ruleset = ruleset,
+                            enabled = !isLoading,
                             onEdit = { onEditRule(index) },
                             onEnabledChange = { checked ->
                                 val updated = ruleset.copy(enabled = checked)
@@ -322,6 +284,7 @@ fun RoutingSettingScreen(
 @Composable
 private fun RoutingRulesetItem(
     ruleset: RulesetItem,
+    enabled: Boolean,
     onEdit: () -> Unit,
     onEnabledChange: (Boolean) -> Unit
 ) {
@@ -374,7 +337,7 @@ private fun RoutingRulesetItem(
             horizontalAlignment = Alignment.End,
             modifier = Modifier.padding(start = 8.dp)
         ) {
-            IconButton(onClick = onEdit) {
+            IconButton(onClick = onEdit, enabled = enabled) {
                 Icon(
                     painter = painterResource(R.drawable.ic_edit_24dp),
                     contentDescription = stringResource(R.string.acc_edit)
@@ -384,6 +347,7 @@ private fun RoutingRulesetItem(
             Switch(
                 checked = ruleset.enabled ?: false,
                 onCheckedChange = onEnabledChange,
+                enabled = enabled,
                 modifier = Modifier.scale(0.7f),
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = MaterialTheme.colorScheme.onSecondary,

@@ -40,6 +40,10 @@ abstract class BaseViewModel(application: Application) : AndroidViewModel(applic
     protected val _viewModelEvent = Channel<ViewModelEvent>()
     val viewModelEvent = _viewModelEvent.receiveAsFlow()
 
+    fun setLoading(loading: Boolean) {
+        _isLoading.value = loading
+    }
+
     /**
      * Send neutral toast event (Resource ID).
      */

@@ -847,9 +847,9 @@ object MmkvManager {
      * @param assetid The asset ID.
      * @param assetItem The asset item.
      */
-    fun encodeAsset(assetid: String, assetItem: AssetUrlItem) {
+    fun encodeAsset(assetid: String, assetItem: AssetUrlItem): Boolean {
         val key = assetid.ifBlank { Utils.getUuid() }
-        assetStorage.encode(key, JsonUtil.toJson(assetItem))
+        return assetStorage.encode(key, JsonUtil.toJson(assetItem))
     }
 
     /**
@@ -883,8 +883,8 @@ object MmkvManager {
      *
      * @param rulesetList The list of routing rulesets.
      */
-    fun encodeRoutingRulesets(rulesetList: MutableList<RulesetItem>?) {
-        if (rulesetList.isNullOrEmpty())
+    fun encodeRoutingRulesets(rulesetList: MutableList<RulesetItem>?): Boolean {
+        return if (rulesetList.isNullOrEmpty())
             encodeSettings(PREF_ROUTING_RULESET, "")
         else
             encodeSettings(PREF_ROUTING_RULESET, JsonUtil.toJson(rulesetList))
@@ -1094,7 +1094,11 @@ object MmkvManager {
     //region Compose helpers for Settings
 
     /**
-     * MMKV-backed String state, auto-persists and notifies on change.
+     * MMKV-backed String state, persists and notifies synchronously on change.
+     *
+     * Persisting inside the setter instead of a LaunchedEffect means closing the
+     * Settings screen immediately after an edit can never cancel the write before
+     * it reaches MMKV.
      */
     @Composable
     fun rememberMmkvString(
@@ -1104,21 +1108,11 @@ object MmkvManager {
         val state = remember(key) {
             mutableStateOf(decodeSettingsString(key, default) ?: default)
         }
-
-        LaunchedEffect(key) {
-            snapshotFlow { state.value }
-                .drop(1)
-                .distinctUntilChanged()
-                .collectLatest { value ->
-                    encodeSettings(key, value)
-                    SettingsChangeManager.notifySettingChanged(key)
-                }
-        }
-        return state
+        return rememberedPersistedString(key, state)
     }
 
     /**
-     * MMKV-backed Boolean state, auto-persists and notifies on change.
+     * MMKV-backed Boolean state, persists and notifies synchronously on change.
      */
     @Composable
     fun rememberMmkvBool(
@@ -1128,17 +1122,43 @@ object MmkvManager {
         val state = remember(key) {
             mutableStateOf(decodeSettingsBool(key, default))
         }
+        return rememberedPersistedBool(key, state)
+    }
 
-        LaunchedEffect(key) {
-            snapshotFlow { state.value }
-                .drop(1)
-                .distinctUntilChanged()
-                .collectLatest { value ->
-                    encodeSettings(key, value)
-                    SettingsChangeManager.notifySettingChanged(key)
-                }
-        }
-        return state
+    private fun rememberedPersistedString(
+        key: String,
+        state: MutableState<String>
+    ): MutableState<String> = object : MutableState<String> {
+        override var value: String
+            get() = state.value
+            set(newValue) {
+                if (state.value == newValue) return
+                state.value = newValue
+                encodeSettings(key, newValue)
+                SettingsChangeManager.notifySettingChanged(key)
+            }
+
+        override fun component1(): String = value
+
+        override fun component2(): (String) -> Unit = { value = it }
+    }
+
+    private fun rememberedPersistedBool(
+        key: String,
+        state: MutableState<Boolean>
+    ): MutableState<Boolean> = object : MutableState<Boolean> {
+        override var value: Boolean
+            get() = state.value
+            set(newValue) {
+                if (state.value == newValue) return
+                state.value = newValue
+                encodeSettings(key, newValue)
+                SettingsChangeManager.notifySettingChanged(key)
+            }
+
+        override fun component1(): Boolean = value
+
+        override fun component2(): (Boolean) -> Unit = { value = it }
     }
 
     //endregion

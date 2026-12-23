@@ -147,3 +147,6 @@ class UserAssetViewModel(application: Application) : BaseViewModel(application) 
         val failedAssets: List<String>
     )
 }
+
+internal fun isLocalAssetFileName(name: String): Boolean =
+    name.isNotBlank() && name != "." && name != ".." && name.none { it == '/' || it == '\\' || it == '\u0000' }

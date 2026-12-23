@@ -536,4 +536,12 @@
     <string name="connection_test_empty_message">无详细信息</string>
     <string name="value_unknown">未知</string>
 
+    <string name="action_start_scan">开始扫描</string>
+    <string name="action_stop_scan">停止扫描</string>
+    <string name="action_torch">手电筒</string>
+    <string name="action_select_image">选择图片</string>
+    <string name="logcat_update">更新</string>
+    <string name="server_obfs_type">混淆类型</string>
+    <string name="server_lab_min_packet_size">最小数据包大小（可选，默认 512）</string>
+    <string name="server_lab_max_packet_size">最大数据包大小（可选，默认 1200）</string>
 </resources>

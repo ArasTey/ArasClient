@@ -183,6 +183,7 @@ class MainViewModel(
 
     // Round state and job ownership are confined to the main dispatcher.
     private val testRounds = SmartConnectRoundTracker()
+    private var cancelledTestFinishPending = false
     private var testPreparationJob: Job? = null
     private var testFinishJob: Job? = null
 
@@ -360,7 +361,9 @@ class MainViewModel(
             }
 
             is MainServiceEvent.MeasureConfigFinish -> {
-                onTestsFinished()
+                val cancelled = cancelledTestFinishPending
+                cancelledTestFinishPending = false
+                onTestsFinished(cancelled = cancelled)
             }
 
             MainServiceEvent.QuickConnectStarted -> cancelAllPing()
@@ -415,10 +418,7 @@ class MainViewModel(
             val delay = dataSource.getString(R.string.server_test_delay_value, result.delayMillis)
             dataSource.getString(R.string.connection_test_available, delay)
         } else {
-            val detail = result.errorMessage.ifBlank {
-                dataSource.getString(R.string.connection_test_empty_message)
-            }
-            dataSource.getString(R.string.connection_test_error, detail)
+            com.aras.client.ui.compose.PING_TIMEOUT_TEXT
         }.withLatinDigits()
 
     // ---------- Public state accessors ----------
@@ -567,7 +567,8 @@ class MainViewModel(
         val loadMutex = groupLoadMutexes.computeIfAbsent(groupId) { Mutex() }
         return loadMutex.withLock {
             if (!forceRefresh) {
-                cacheMutex.withLock { groupDataCache[groupId]?.let { return@withLock it } }
+                val cached = cacheMutex.withLock { groupDataCache[groupId] }
+                if (cached != null) return@withLock cached
             }
             val servers = buildServersCache(dataSource.getServerGuidList(groupId))
             currentCoroutineContext().ensureActive()
@@ -1153,11 +1154,18 @@ class MainViewModel(
             previousPersistenceJob?.join()
             dataSource.encodeServerList(guids, groupId)
             cacheMutex.withLock { groupDataCache[groupId] = servers }
+            // Let an in-flight All preload finish before invalidating its old order.
+            groupLoadMutexes[""]?.withLock {
+                cacheMutex.withLock { groupDataCache.remove("") }
+            }
         }
     }
 
     // ---------- Testing ----------
     fun cancelAllPing() {
+        if (uiState.value.isTesting || testRounds.current != null || soloTestGuids.isNotEmpty()) {
+            cancelledTestFinishPending = true
+        }
         testRounds.invalidate()
         soloTestGuids.clear()
         soloTestGroupIds.clear()
@@ -1350,13 +1358,22 @@ class MainViewModel(
             { dataSource.decodeAffiliationInfo(it)?.testDelayMillis }
         )
 
-    private fun onTestsFinished() {
+    private fun onTestsFinished(cancelled: Boolean = false) {
         // This only deduplicates local completion work. Broadcasts have no request ID,
         // so a late old finish AFTER a new dispatch is inherently indistinguishable.
         // The service only broadcasts a finish once every worker is done, so solo
         // pings finalize here too — with or without a round.
         val round = testRounds.claimFinish()
-        if (round == null && soloTestGroupIds.isEmpty()) return
+        if (round == null && soloTestGroupIds.isEmpty()) {
+            // The service may have saved results that the UI hasn't flushed yet.
+            if (cancelled) {
+                viewModelScope.launch {
+                    cacheMutex.withLock { groupDataCache.clear() }
+                    reloadAllGroups(_uiState.value.groups.map { it.id })
+                }
+            }
+            return
+        }
         val soloGroups = soloTestGroupIds.toSet()
         soloTestGuids.clear()
         soloTestGroupIds.clear()

@@ -536,4 +536,12 @@
     <string name="connection_test_empty_message">কোনো বিবরণ পাওয়া যায়নি</string>
     <string name="value_unknown">অজানা</string>
 
+    <string name="action_start_scan">স্ক্যান শুরু করুন</string>
+    <string name="action_stop_scan">স্ক্যান বন্ধ করুন</string>
+    <string name="action_torch">ফ্ল্যাশলাইট</string>
+    <string name="action_select_image">ছবি নির্বাচন করুন</string>
+    <string name="logcat_update">আপডেট করুন</string>
+    <string name="server_obfs_type">Obfs এর ধরন</string>
+    <string name="server_lab_min_packet_size">সর্বনিম্ন প্যাকেট আকার (ঐচ্ছিক, ডিফল্ট 512)</string>
+    <string name="server_lab_max_packet_size">সর্বোচ্চ প্যাকেট আকার (ঐচ্ছিক, ডিফল্ট 1200)</string>
 </resources>

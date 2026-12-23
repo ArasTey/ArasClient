@@ -536,4 +536,12 @@
     <string name="connection_test_empty_message">подробности отсутствуют</string>
     <string name="value_unknown">неизвестно</string>
 
+    <string name="action_start_scan">Начать сканирование</string>
+    <string name="action_stop_scan">Остановить сканирование</string>
+    <string name="action_torch">Фонарик</string>
+    <string name="action_select_image">Выбрать изображение</string>
+    <string name="logcat_update">Обновить</string>
+    <string name="server_obfs_type">Тип обфускации</string>
+    <string name="server_lab_min_packet_size">Мин. размер пакета (необязательно, по умолчанию 512)</string>
+    <string name="server_lab_max_packet_size">Макс. размер пакета (необязательно, по умолчанию 1200)</string>
 </resources>

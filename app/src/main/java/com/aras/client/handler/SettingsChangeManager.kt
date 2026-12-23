@@ -25,6 +25,8 @@ object SettingsChangeManager {
         AppConfig.PREF_SHOW_SUB_ANNOUNCEMENT,
         AppConfig.PREF_SHOW_FREE_SUB,
         AppConfig.PREF_SHOW_SMART_CONNECT,
+        // Read when a ping batch starts; the running core keeps its config.
+        AppConfig.PREF_PING_MODE,
     )
 
     /**

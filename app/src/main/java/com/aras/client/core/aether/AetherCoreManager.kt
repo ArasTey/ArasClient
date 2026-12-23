@@ -382,10 +382,10 @@ object AetherCoreManager {
             }
             // aether 2.3: the name the MASQUE handshakes put in their ClientHello
             // (the :authority of the CONNECT stays cloudflareaccess.com). DEFAULT
-            // leaves the option out, so the core keeps its own name list; AUTO,
-            // MANUAL and CUSTOM send the stored name, and LIST sends a comma list
-            // the core chooses among (aether 2.5). The option exists only on the
-            // MASQUE carriers, so no other protocol's TLS is touched.
+            // DEFAULT sends chatgpt.com, as PattNG's default does; AUTO, MANUAL and
+            // CUSTOM send the stored name, and LIST sends a comma list the core
+            // chooses among (aether 2.5). The option exists only on the MASQUE
+            // carriers, so no other protocol's TLS is touched.
             if (masqueCarrier) {
                 MasqueSniManager.activeSni(profile)
                     ?.let(::settingValue)

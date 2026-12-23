@@ -15,6 +15,7 @@ import com.aras.client.dto.XrayConfig
 import com.aras.client.dto.entities.ProfileItem
 import com.aras.client.dto.entities.RulesetItem
 import com.aras.client.dto.entities.SubscriptionItem
+import com.aras.client.dto.entities.ensureUniqueIds
 import com.aras.client.core.aether.PsiphonServerList
 import com.aras.client.enums.EConfigType
 import com.aras.client.enums.RoutingType
@@ -77,33 +78,33 @@ object SettingsManager {
      * Reset routing rulesets from presets.
      * @param context The application context.
      * @param type The routing preset type.
+     * @return The saved rules, including locked entries, or null on failure.
      */
-    fun resetRoutingRulesetsFromPresets(context: Context, type: RoutingType) {
-        val rulesetList = getPresetRoutingRulesets(context, type) ?: return
-        resetRoutingRulesetsCommon(rulesetList)
+    fun resetRoutingRulesetsFromPresets(context: Context, type: RoutingType): List<RulesetItem>? {
+        val rulesetList = getPresetRoutingRulesets(context, type) ?: return null
+        return resetRoutingRulesetsCommon(rulesetList)
     }
 
     /**
      * Reset routing rulesets.
      * @param content The content of the rulesets.
-     * @return True if successful, false otherwise.
+     * @return The saved rules, including locked entries, or null on failure.
      */
-    fun resetRoutingRulesets(content: String?): Boolean {
+    fun resetRoutingRulesets(content: String?): List<RulesetItem>? {
         if (content.isNullOrEmpty()) {
-            return false
+            return null
         }
 
         try {
             val rulesetList = JsonUtil.fromJsonSafe(content, Array<RulesetItem>::class.java)?.toMutableList()
             if (rulesetList.isNullOrEmpty()) {
-                return false
+                return null
             }
 
-            resetRoutingRulesetsCommon(rulesetList)
-            return true
+            return resetRoutingRulesetsCommon(rulesetList)
         } catch (e: Exception) {
             LogUtil.e(ANG_PACKAGE, "Failed to reset routing rulesets", e)
-            return false
+            return null
         }
     }
 
@@ -111,7 +112,7 @@ object SettingsManager {
      * Common method to reset routing rulesets.
      * @param rulesetList The list of rulesets.
      */
-    private fun resetRoutingRulesetsCommon(rulesetList: MutableList<RulesetItem>) {
+    private fun resetRoutingRulesetsCommon(rulesetList: MutableList<RulesetItem>): List<RulesetItem>? {
         val rulesetNew: MutableList<RulesetItem> = mutableListOf()
         MmkvManager.decodeRoutingRulesets()?.forEach { key ->
             if (key.locked == true) {
@@ -120,7 +121,8 @@ object SettingsManager {
         }
 
         rulesetNew.addAll(rulesetList)
-        MmkvManager.encodeRoutingRulesets(rulesetNew)
+        rulesetNew.ensureUniqueIds()
+        return if (MmkvManager.encodeRoutingRulesets(rulesetNew)) rulesetNew else null
     }
 
     /**
@@ -189,14 +191,14 @@ object SettingsManager {
         if (config.configType == EConfigType.CUSTOM) {
             val raw = MmkvManager.decodeServerRaw(guid) ?: return false
             val xrayConfig = JsonUtil.fromJsonSafe(raw, XrayConfig::class.java)
-            val exist = xrayConfig?.routing?.rules?.filter { it.outboundTag == TAG_DIRECT }?.any {
+            val exist = xrayConfig?.routing?.rules?.filter { it.process.isNullOrEmpty() && it.outboundTag == TAG_DIRECT }?.any {
                 it.domain?.contains(GEOSITE_PRIVATE) == true || it.ip?.contains(GEOIP_PRIVATE) == true
             }
             return exist == true
         }
 
         val rulesetItems = MmkvManager.decodeRoutingRulesets()
-        val exist = rulesetItems?.filter { it.enabled && it.outboundTag == TAG_DIRECT }?.any {
+        val exist = rulesetItems?.filter { it.appliesToAllApps && it.outboundTag == TAG_DIRECT }?.any {
             it.domain?.contains(GEOSITE_PRIVATE) == true || it.ip?.contains(GEOIP_PRIVATE) == true
         }
         return exist == true
@@ -411,6 +413,22 @@ object SettingsManager {
     }
 
     /**
+     * Which ping-gathering engine the real-ping workers use.
+     *
+     * Standard keeps Aras's existing sequential per-URL measurement; Fast gathers
+     * pings the way PattNG does, with native batch cancellation and a TCP pre-check.
+     * Unknown or missing values fall back to Standard.
+     */
+    fun getPingMode(): String {
+        return when (MmkvManager.decodeSettingsString(AppConfig.PREF_PING_MODE)) {
+            AppConfig.PING_MODE_FAST -> AppConfig.PING_MODE_FAST
+            else -> AppConfig.PING_MODE_STANDARD
+        }
+    }
+
+    fun isFastPingMode(): Boolean = getPingMode() == AppConfig.PING_MODE_FAST
+
+    /**
      * Retrieves the currently selected VPN interface address configuration.
      * This method reads the user's preference for VPN interface addressing and returns
      * the corresponding configuration containing IPv4 and IPv6 addresses.
@@ -506,11 +524,35 @@ object SettingsManager {
         ensureDefaultValue(AppConfig.PREF_FRAGMENT_LENGTH, "50-100")
         ensureDefaultValue(AppConfig.PREF_FRAGMENT_INTERVAL, "10-20")
         ensureDefaultValue(AppConfig.PREF_FRAGMENT_MAXSPLIT, "10")
+        migrateObservatoryLeastPingDefault()
         ensureDefaultValue(AppConfig.PREF_OBSERVATORY_LEAST_PING_INTERVAL, AppConfig.OBSERVATORY_LEAST_PING_INTERVAL)
         ensureDefaultValue(AppConfig.PREF_OBSERVATORY_LEAST_LOAD_INTERVAL, AppConfig.OBSERVATORY_LEAST_LOAD_INTERVAL)
         ensureDefaultValue(AppConfig.PREF_OBSERVATORY_LEAST_LOAD_METHOD, AppConfig.OBSERVATORY_LEAST_LOAD_METHOD)
         ensureDefaultValue(AppConfig.PREF_OBSERVATORY_LEAST_LOAD_SAMPLING, AppConfig.OBSERVATORY_LEAST_LOAD_SAMPLING)
         ensureDefaultValue(AppConfig.PREF_OBSERVATORY_LEAST_LOAD_TIMEOUT, AppConfig.OBSERVATORY_LEAST_LOAD_TIMEOUT)
+        ensureDefaultValue(AppConfig.PREF_PING_MODE, AppConfig.DEFAULT_PING_MODE)
+    }
+
+    private const val KEY_OBSERVATORY_LEAST_PING_DEFAULT_MIGRATED =
+        "pref_observatory_least_ping_interval_default_migrated"
+
+    /**
+     * Earlier builds seeded leastPing's interval with "3m". Move that seeded value
+     * to the new 5-second default once; an explicit choice made afterwards is kept.
+     */
+    private fun migrateObservatoryLeastPingDefault() {
+        if (MmkvManager.decodeSettingsBool(KEY_OBSERVATORY_LEAST_PING_DEFAULT_MIGRATED, false)) {
+            return
+        }
+        if (MmkvManager.decodeSettingsString(AppConfig.PREF_OBSERVATORY_LEAST_PING_INTERVAL) ==
+            AppConfig.OBSERVATORY_LEAST_PING_INTERVAL_OLD_DEFAULT
+        ) {
+            MmkvManager.encodeSettings(
+                AppConfig.PREF_OBSERVATORY_LEAST_PING_INTERVAL,
+                AppConfig.OBSERVATORY_LEAST_PING_INTERVAL
+            )
+        }
+        MmkvManager.encodeSettings(KEY_OBSERVATORY_LEAST_PING_DEFAULT_MIGRATED, true)
     }
 
     private fun ensureDefaultValue(key: String, default: String) {

@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -44,6 +46,7 @@ import com.aras.client.ui.base.BaseComponentActivity
 import com.aras.client.ui.compose.AppTopBar
 import com.aras.client.ui.compose.ItemDivider
 import com.aras.client.ui.compose.NavigationBarsBottomPadding
+import com.aras.client.ui.compose.tvFocusRing
 import com.aras.client.ui.compose.verticalScrollbar
 import com.aras.client.util.LogUtil
 import com.aras.client.util.Utils
@@ -159,29 +162,50 @@ fun LogcatScreen(
                 },
                 searchPlaceholder = stringResource(R.string.menu_item_search),
                 actions = {
+                    IconButton(
+                        modifier = Modifier.tvFocusRing(CircleShape),
+                        onClick = { viewModel.loadLogcat() }
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_check_update_24dp),
+                            contentDescription = stringResource(R.string.logcat_update)
+                        )
+                    }
                     if (!showSearch) {
-                        IconButton(onClick = { showSearch = true }) {
+                        IconButton(
+                            modifier = Modifier.tvFocusRing(CircleShape),
+                            onClick = { showSearch = true }
+                        ) {
                             Icon(
                                 painterResource(R.drawable.ic_search_24dp),
                                 contentDescription = stringResource(R.string.acc_search)
                             )
                         }
                     }
-                    IconButton(onClick = { viewModel.copyLogcat() }) {
+                    IconButton(
+                        modifier = Modifier.tvFocusRing(CircleShape),
+                        onClick = { viewModel.copyLogcat() }
+                    ) {
                         Icon(
                             painterResource(R.drawable.ic_copy),
                             contentDescription = stringResource(R.string.acc_copy_log)
                         )
                     }
-                    IconButton(onClick = { onShareLogcat() }) {
+                    IconButton(
+                        modifier = Modifier.tvFocusRing(CircleShape),
+                        onClick = { onShareLogcat() }
+                    ) {
                         Icon(
                             painterResource(R.drawable.ic_share_24dp),
                             contentDescription = stringResource(R.string.acc_share_log)
                         )
                     }
-                    IconButton(onClick = {
-                        scope.launch(Dispatchers.IO) { viewModel.clearLogcat() }
-                    }) {
+                    IconButton(
+                        modifier = Modifier.tvFocusRing(CircleShape),
+                        onClick = {
+                            scope.launch(Dispatchers.IO) { viewModel.clearLogcat() }
+                        }
+                    ) {
                         Icon(
                             painterResource(R.drawable.ic_delete_24dp),
                             contentDescription = stringResource(R.string.acc_clear_log)
@@ -191,9 +215,12 @@ fun LogcatScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = {
-                viewModel.loadLogcat()
-            }) {
+            FloatingActionButton(
+                modifier = Modifier.tvFocusRing(CircleShape),
+                onClick = {
+                    viewModel.loadLogcat()
+                }
+            ) {
                 Icon(
                     painterResource(R.drawable.ic_restore_24dp),
                     contentDescription = stringResource(R.string.acc_refresh)
@@ -237,6 +264,7 @@ private fun LogcatItem(log: String, onLongClick: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .tvFocusRing(RoundedCornerShape(8.dp))
             .combinedClickable(onClick = {}, onLongClick = onLongClick)
             .padding(8.dp)
     ) {

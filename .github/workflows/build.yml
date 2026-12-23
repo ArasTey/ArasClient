@@ -61,9 +61,9 @@ env:
   # if a ref here does not exist upstream — that is the most common way a release
   # pipeline dies late: a pin merged ahead of the tag it points at.
   XRAY_CORE_REPO: ArasTey/xray-core
-  XRAY_CORE_REF: 4edcd5c1456d315668f4961ad491ecaee22b131a
+  XRAY_CORE_REF: facb82a36091050e9171ca57b3b3ee8434006b27
   BINDINGS_REPO: ArasTey/AndroidLibXrayLite
-  BINDINGS_REF: 3e76c36ed4682cd1347b1d07278fbddedd1d5ff1
+  BINDINGS_REF: b80aef11457b94e7e08cac92c6e546cd51824abc
   # --- toolchain ----------------------------------------------------------------------------
   GO_VERSION: "1.27"
   JAVA_VERSION: "17"

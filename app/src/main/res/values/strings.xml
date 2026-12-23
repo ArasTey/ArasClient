@@ -93,7 +93,7 @@
     <string name="server_lab_aether_fingerprint">TLS fingerprint</string>
     <string name="server_lab_aether_exit_node">Exit node (blank = direct exit)</string>
     <string name="server_lab_aether_exit_dial_mode" translatable="false">exit-node dialMode</string>
-    <string name="server_lab_aether_masque_sni">MASQUE SNI (default www.cloudflare.com)</string>
+    <string name="server_lab_aether_masque_sni">MASQUE SNI (default chatgpt.com)</string>
     <string name="masque_sni_manager">MASQUE SNI Manager</string>
     <string name="masque_sni_manual_hint">The name the MASQUE TLS handshakes put in their ClientHello. A test passes real traffic through the tunnel, not just DNS or a TLS handshake.</string>
     <string name="masque_sni_handshake_label">Handshake host:port</string>
@@ -107,7 +107,7 @@
     <string name="masque_sni_mode_list">Name list</string>
     <string name="masque_sni_list_label">Names, comma separated</string>
     <string name="masque_sni_names_hint">chatgpt.com, grok.com, www.cloudflare.com</string>
-    <string name="masque_sni_default_note">The core sends its own name, www.cloudflare.com.</string>
+    <string name="masque_sni_default_note">The default sends chatgpt.com.</string>
     <string name="masque_sni_auto_note">The names are tried in order when you connect, and the first that passes is saved on this profile.</string>
     <string name="masque_sni_manual_label">SNI from the list</string>
     <string name="masque_sni_custom_label">Custom SNI domain</string>
@@ -286,7 +286,7 @@
     <string name="aether_fp_firefox_hint">Firefox\'s ClientHello.</string>
     <string name="aether_fp_python_hint">Python\'s suites, as far as the core can send them.</string>
     <string name="aether_fp_go_hint">Go\'s ClientHello.</string>
-    <string name="aether_masque_sni_hint">Default: www.cloudflare.com</string>
+    <string name="aether_masque_sni_hint">Default: chatgpt.com</string>
     <string name="aether_ech_hint">Hides the server name during the handshake.</string>
     <string name="aether_fragment_toggle">Split the first packets</string>
     <string name="aether_fragment_hint">Only over HTTP/2; helps against deep packet inspection.</string>
@@ -713,6 +713,9 @@
     <string name="title_pref_delay_test_url">Real delay test URL</string>
     <string name="summary_pref_delay_test_url" translatable="false">URL</string>
     <string name="title_pref_real_ping_concurrency">Concurrent real-delay tests</string>
+    <string name="title_pref_ping_mode">Ping mode</string>
+    <string name="ping_mode_standard">Standard</string>
+    <string name="ping_mode_fast">Fast (PattNG)</string>
 
     <string name="title_pref_ip_api_url">Current connection info test URL</string>
     <string name="summary_pref_ip_api_url" translatable="false">URL</string>
@@ -1056,4 +1059,12 @@
     <string name="title_export_sub_txt">Export subscription (TXT)</string>
     <string name="title_reset_settings">Reset settings to default</string>
     <string name="summary_reset_settings">All preferences return to factory defaults. The app restarts this screen.</string>
+    <string name="action_start_scan">Start scan</string>
+    <string name="action_stop_scan">Stop scan</string>
+    <string name="action_torch">Torch</string>
+    <string name="action_select_image">Select image</string>
+    <string name="logcat_update">Update</string>
+    <string name="server_obfs_type">Obfs type</string>
+    <string name="server_lab_min_packet_size">Min packet size (optional, default 512)</string>
+    <string name="server_lab_max_packet_size">Max packet size (optional, default 1200)</string>
 </resources>

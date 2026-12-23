@@ -13,7 +13,7 @@ import java.util.Locale
  * both transports, HTTP/3 and HTTP/2.
  */
 enum class AetherSniMode(val type: String) {
-    /** Send nothing, so the core keeps its own list: www.cloudflare.com first, then a few more (aether 2.5). */
+    /** Send the core's default name, chatgpt.com, as PattNG's profiles do. */
     DEFAULT("default"),
 
     /** Try the list over real tunnel traffic and keep the first name that works. */
@@ -43,7 +43,7 @@ enum class AetherSniMode(val type: String) {
 object MasqueSniManager {
 
     /** The name the core sends when a profile selects DEFAULT. */
-    const val DEFAULT_SNI = "www.cloudflare.com"
+    const val DEFAULT_SNI = "chatgpt.com"
 
     /**
      * The pool a fresh install starts with. Ordered as the names are tried in AUTO:
@@ -167,9 +167,9 @@ object MasqueSniManager {
         profile.aetherMasqueSniMode?.let(AetherSniMode::fromString)
             ?: if (profile.aetherMasqueSni.isNullOrBlank()) AetherSniMode.DEFAULT else AetherSniMode.MANUAL
 
-    /** The name or list this profile actually sends, or null when it sends the core's default. */
+    /** The name or list this profile actually sends, or null when it sends none of its own. */
     fun activeSni(profile: ProfileItem): String? = when (modeOf(profile)) {
-        AetherSniMode.DEFAULT -> null
+        AetherSniMode.DEFAULT -> DEFAULT_SNI
         AetherSniMode.LIST -> normalizeList(profile.aetherMasqueSni)
         else -> normalize(profile.aetherMasqueSni)
     }
@@ -177,7 +177,7 @@ object MasqueSniManager {
     /**
      * The names AUTO tries, in order: the saved winner first, then the rest of the
      * pool. MANUAL and CUSTOM have exactly one candidate, LIST the names it holds,
-     * and DEFAULT has none.
+     * and DEFAULT has none to test because it already sends [DEFAULT_SNI].
      */
     fun candidates(profile: ProfileItem, pool: List<String> = loadList()): List<String> {
         val saved = normalize(profile.aetherMasqueSni)
