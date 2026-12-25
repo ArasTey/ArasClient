@@ -40,6 +40,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -67,7 +68,11 @@ import com.aras.client.ui.base.BaseComponentActivity
 import com.aras.client.ui.compose.AppTopBar
 import com.aras.client.ui.compose.DeleteConfirmDialog
 import com.aras.client.ui.compose.FormTextField
+import com.aras.client.ui.compose.GlassMaterial
+import com.aras.client.ui.compose.LocalGlassPalette
 import com.aras.client.ui.compose.NavigationBarsSpacer
+import com.aras.client.ui.compose.SquircleShape
+import com.aras.client.ui.compose.liquidGlass
 import com.aras.client.ui.compose.horizontalScrollbar
 import com.aras.client.ui.compose.verticalScrollbar
 import com.aras.client.util.LogUtil
@@ -215,6 +220,9 @@ fun ServerCustomConfigScreen(
     val verticalScroll = rememberScrollState()
     val horizontalScroll = rememberScrollState()
     val density = LocalDensity.current
+    val palette = LocalGlassPalette.current
+    val liquid = palette.isLiquid
+    val editorShape = remember { SquircleShape(22.dp) }
 
     var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
     var hasInitializedCursor by rememberSaveable { mutableStateOf(false) }
@@ -313,6 +321,7 @@ fun ServerCustomConfigScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets(0),
+        containerColor = if (liquid) Color.Transparent else MaterialTheme.colorScheme.background,
         topBar = {
             AppTopBar(
                 title = EConfigType.CUSTOM.toString(),
@@ -353,14 +362,31 @@ fun ServerCustomConfigScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .padding(
+                        horizontal = if (liquid) 12.dp else 0.dp,
+                        vertical = if (liquid) 4.dp else 0.dp,
+                    )
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
+                        .then(
+                            if (liquid) {
+                                Modifier
+                                    .liquidGlass(
+                                        palette = palette,
+                                        material = GlassMaterial.Regular,
+                                        shape = editorShape,
+                                        elevation = 3.dp,
+                                    )
+                                    .padding(top = 10.dp, bottom = 10.dp, start = 4.dp)
+                            } else Modifier
+                        )
                         .verticalScroll(verticalScroll)
                 ) {
                     val lineNumberColor =
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                        if (liquid) palette.faint
+                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                     val layoutForLineNumbers = textLayoutResult
 
                     if (layoutForLineNumbers != null && layoutForLineNumbers.lineCount > 0) {
@@ -410,11 +436,13 @@ fun ServerCustomConfigScreen(
                         }
                     }
 
+                    val editorAccent =
+                        if (liquid) palette.accent else MaterialTheme.colorScheme.secondary
                     CompositionLocalProvider(
                         LocalTextSelectionColors provides TextSelectionColors(
-                            handleColor = MaterialTheme.colorScheme.secondary,
-                            backgroundColor = MaterialTheme.colorScheme.secondary.copy(
-                                alpha = 0.4f
+                            handleColor = editorAccent,
+                            backgroundColor = editorAccent.copy(
+                                alpha = if (liquid) 0.32f else 0.4f
                             )
                         )
                     ) {
@@ -432,7 +460,7 @@ fun ServerCustomConfigScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             ),
                             lineLimits = TextFieldLineLimits.MultiLine(),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.secondary),
+                            cursorBrush = SolidColor(editorAccent),
                             onTextLayout = { resultProvider ->
                                 textLayoutResult = resultProvider()
                             },
@@ -445,7 +473,8 @@ fun ServerCustomConfigScreen(
                                                 fontFamily = FontFamily.Monospace,
                                                 fontSize = EditorConstants.FONT_SIZE,
                                                 lineHeight = EditorConstants.LINE_HEIGHT,
-                                                color = MaterialTheme.colorScheme.onSurface.copy(
+                                                color = if (liquid) palette.faint.copy(alpha = 0.8f)
+                                                else MaterialTheme.colorScheme.onSurface.copy(
                                                     alpha = 0.38f
                                                 )
                                             )

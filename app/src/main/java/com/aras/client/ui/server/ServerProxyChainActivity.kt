@@ -1,8 +1,13 @@
 package com.aras.client.ui.server
 
 import android.os.Bundle
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -13,6 +18,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -20,6 +26,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -32,8 +39,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.aras.client.R
 import com.aras.client.dto.entities.ProfileItem
@@ -48,7 +58,13 @@ import com.aras.client.ui.base.BaseComponentActivity
 import com.aras.client.ui.compose.AppTopBar
 import com.aras.client.ui.compose.DeleteConfirmDialog
 import com.aras.client.ui.compose.FormDropdownField
+import com.aras.client.ui.compose.FormSectionHeader
 import com.aras.client.ui.compose.FormTextField
+import com.aras.client.ui.compose.GlassMaterial
+import com.aras.client.ui.compose.LocalGlassPalette
+import com.aras.client.ui.compose.SquircleShape
+import com.aras.client.ui.compose.liquidGlass
+import com.aras.client.ui.compose.pressScale
 import com.aras.client.ui.compose.reorderableDragHandle
 import com.aras.client.ui.compose.verticalScrollbar
 import sh.calvin.reorderable.ReorderableItem
@@ -220,8 +236,11 @@ fun ProxyChainScreen(
         }
     }
 
+    val palette = LocalGlassPalette.current
+    val liquid = palette.isLiquid
     Scaffold(
         contentWindowInsets = WindowInsets(0),
+        containerColor = if (liquid) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.background,
         topBar = {
             AppTopBar(
                 title = EConfigType.PROXYCHAIN.toString(),
@@ -239,16 +258,44 @@ fun ProxyChainScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = {
-                    members = members + ""
-                    memberKeys = memberKeys + UUID.randomUUID().toString()
-                },
-                modifier = Modifier
-                    .offset(y = -20.dp)
-                    .navigationBarsPadding()
-            ) {
-                Icon(painterResource(R.drawable.ic_add_24dp), contentDescription = stringResource(R.string.acc_add_member))
+            val onAdd = {
+                members = members + ""
+                memberKeys = memberKeys + UUID.randomUUID().toString()
+            }
+            if (palette.isLiquid) {
+                val shape = remember { SquircleShape(28.dp) }
+                val interactionSource = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .offset(y = -20.dp)
+                        .navigationBarsPadding()
+                        .size(56.dp)
+                        .pressScale(interactionSource, 0.94f)
+                        .liquidGlass(palette, GlassMaterial.Regular, shape, elevation = 3.dp)
+                        .clip(shape)
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = LocalIndication.current,
+                            role = Role.Button,
+                            onClick = onAdd,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_add_24dp),
+                        contentDescription = stringResource(R.string.acc_add_member),
+                        tint = palette.accent,
+                    )
+                }
+            } else {
+                FloatingActionButton(
+                    onClick = onAdd,
+                    modifier = Modifier
+                        .offset(y = -20.dp)
+                        .navigationBarsPadding()
+                ) {
+                    Icon(painterResource(R.drawable.ic_add_24dp), contentDescription = stringResource(R.string.acc_add_member))
+                }
             }
         }
     ) { innerPadding ->
@@ -262,8 +309,8 @@ fun ProxyChainScreen(
                 .verticalScrollbar(lazyListState),
             contentPadding = PaddingValues(
                 top = 8.dp,
-                start = 16.dp,
-                end = 16.dp,
+                start = if (liquid) 0.dp else 16.dp,
+                end = if (liquid) 0.dp else 16.dp,
                 bottom = 36.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             )
         ) {
@@ -276,53 +323,75 @@ fun ProxyChainScreen(
             }
 
             item {
-                Text(
-                    text = stringResource(R.string.server_proxy_chain_members),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp)
+                FormSectionHeader(
+                    title = stringResource(R.string.server_proxy_chain_members),
+                    modifier = Modifier.padding(top = if (liquid) 8.dp else 0.dp),
                 )
             }
 
             itemsIndexed(items = members, key = { index, _ -> memberKeys[index] }) { index, member ->
                 ReorderableItem(reorderableState, key = memberKeys[index]) { _ ->
-                    Surface {
+                    val rowContent: @Composable RowScope.() -> Unit = {
+                        Text(
+                            "${index + 1}",
+                            modifier = if (liquid) {
+                                Modifier
+                                    .padding(start = 12.dp)
+                                    .width(22.dp)
+                            } else {
+                                Modifier
+                                    .padding(start = 16.dp)
+                                    .width(10.dp)
+                            },
+                            style = if (liquid) MaterialTheme.typography.titleSmall else LocalTextStyle.current,
+                            color = if (liquid) palette.accent else MaterialTheme.colorScheme.onSurface,
+                            textAlign = if (liquid) TextAlign.Center else TextAlign.Start,
+                        )
+                        FormDropdownField(
+                            label = stringResource(R.string.server_lab_remarks),
+                            placeholder = stringResource(R.string.server_proxy_chain_member_unselected),
+                            value = member,
+                            options = allRemarks,
+                            onValueChange = { newVal ->
+                                members = members.toMutableList().also { it[index] = newVal }
+                            },
+                            editable = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = {
+                            if (member.isBlank()) {
+                                members = members.toMutableList().also { it.removeAt(index) }
+                                memberKeys = memberKeys.toMutableList().also { it.removeAt(index) }
+                            } else {
+                                memberToDeleteIndex = index
+                            }
+                        }) {
+                            Icon(
+                                painterResource(R.drawable.ic_delete_24dp),
+                                contentDescription = stringResource(R.string.acc_remove),
+                                tint = if (liquid) palette.faint else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (liquid) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .then(with(this) { reorderableDragHandle() })
-                                .padding(horizontal = 4.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                "${index + 1}",
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            content = rowContent,
+                        )
+                    } else {
+                        Surface {
+                            Row(
                                 modifier = Modifier
-                                    .padding(start = 16.dp)
-                                    .width(10.dp)
+                                    .fillMaxWidth()
+                                    .then(with(this) { reorderableDragHandle() })
+                                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                content = rowContent,
                             )
-                            FormDropdownField(
-                                label = stringResource(R.string.server_lab_remarks),
-                                placeholder = stringResource(R.string.server_proxy_chain_member_unselected),
-                                value = member,
-                                options = allRemarks,
-                                onValueChange = { newVal ->
-                                    members = members.toMutableList().also { it[index] = newVal }
-                                },
-                                editable = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                            IconButton(onClick = {
-                                if (member.isBlank()) {
-                                    members = members.toMutableList().also { it.removeAt(index) }
-                                    memberKeys = memberKeys.toMutableList().also { it.removeAt(index) }
-                                } else {
-                                    memberToDeleteIndex = index
-                                }
-                            }) {
-                                Icon(
-                                    painterResource(R.drawable.ic_delete_24dp),
-                                    contentDescription = stringResource(R.string.acc_remove)
-                                )
-                            }
                         }
                     }
                 }

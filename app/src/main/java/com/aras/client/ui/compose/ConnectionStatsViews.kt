@@ -93,8 +93,12 @@ fun ConnectionStatsSection(modifier: Modifier = Modifier) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .appGlassPanel(
+                shape = appCardShape(14.dp),
+                material = GlassMaterial.Regular,
+                elevation = 2.dp,
+                fill = MaterialTheme.colorScheme.surfaceContainerLow,
+            )
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {

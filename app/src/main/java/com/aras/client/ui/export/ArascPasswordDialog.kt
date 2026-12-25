@@ -15,6 +15,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.aras.client.R
+import com.aras.client.ui.compose.appDialogContainerColor
+import com.aras.client.ui.compose.appDialogModifier
+import com.aras.client.ui.compose.appDialogShape
 
 /**
  * Password prompt for importing a Protected .arasc file. Stays open with an
@@ -72,6 +75,8 @@ fun ArascPasswordDialog(
                 Text(stringResource(R.string.action_cancel))
             }
         },
-        containerColor = MaterialTheme.colorScheme.surface
+        modifier = appDialogModifier(),
+        shape = appDialogShape(),
+        containerColor = appDialogContainerColor()
     )
 }

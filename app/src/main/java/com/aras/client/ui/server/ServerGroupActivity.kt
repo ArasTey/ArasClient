@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,6 +41,7 @@ import com.aras.client.ui.compose.AppTopBar
 import com.aras.client.ui.compose.DeleteConfirmDialog
 import com.aras.client.ui.compose.FormDropdownField
 import com.aras.client.ui.compose.FormTextField
+import com.aras.client.ui.compose.LocalGlassPalette
 import com.aras.client.ui.compose.NavigationBarsSpacer
 import com.aras.client.ui.compose.SettingsSwitchItem
 
@@ -238,8 +240,11 @@ fun ServerGroupScreen(
     val selectedType = typeEntries.indexOf(typeValue).coerceAtLeast(0).toString()
     val supportsObservatory = BalancerStrategyType.from(selectedType).supportsObservatory
 
+    val palette = LocalGlassPalette.current
     Scaffold(
         contentWindowInsets = WindowInsets(0),
+        containerColor = if (palette.isLiquid) androidx.compose.ui.graphics.Color.Transparent
+        else MaterialTheme.colorScheme.background,
         topBar = {
             AppTopBar(
                 title = EConfigType.POLICYGROUP.toString(),

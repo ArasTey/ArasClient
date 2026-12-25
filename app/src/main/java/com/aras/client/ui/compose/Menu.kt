@@ -61,7 +61,7 @@ fun GlassMenuRow(
 ) {
     val palette = LocalGlassPalette.current
     val isTv = LocalTvMode.current
-    val rowShape = RoundedCornerShape(12.dp)
+    val rowShape = if (palette.isLiquid) SquircleShape(12.dp) else RoundedCornerShape(12.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()

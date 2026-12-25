@@ -16,3 +16,7 @@ keystore/
 .idea/
 .DS_Store
 captures/
+
+# Local tool state
+.mimosa/
+graphify-out/

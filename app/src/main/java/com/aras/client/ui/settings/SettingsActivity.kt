@@ -44,6 +44,9 @@ import com.aras.client.ui.compose.SettingsMenuItem
 import com.aras.client.ui.compose.SettingsSwitchItem
 import com.aras.client.ui.compose.verticalScrollbar
 import com.aras.client.util.Utils
+import com.aras.client.ui.compose.appDialogContainerColor
+import com.aras.client.ui.compose.appDialogModifier
+import com.aras.client.ui.compose.appDialogShape
 
 class SettingsActivity : BaseComponentActivity() {
 
@@ -155,6 +158,7 @@ fun SettingsScreen(
     var realPingConcurrency by rememberMmkvString(AppConfig.PREF_REAL_PING_CONCURRENCY, "16")
     var ipApiUrl by rememberMmkvString(AppConfig.PREF_IP_API_URL, "")
     var pingMode by rememberMmkvString(AppConfig.PREF_PING_MODE, AppConfig.DEFAULT_PING_MODE)
+    var fastPingLocation by rememberMmkvBool(AppConfig.PREF_PING_FAST_LOCATION, true)
 
     val isVpn = mode == VPN
     val hevTunEnabled = isVpn && useHevTun
@@ -619,6 +623,14 @@ fun SettingsScreen(
                     selectedValue = pingMode,
                     onSelected = { pingMode = it }
                 )
+                if (pingMode == AppConfig.PING_MODE_FAST) {
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.title_pref_ping_fast_location),
+                        summary = stringResource(R.string.summary_pref_ping_fast_location),
+                        checked = fastPingLocation,
+                        onCheckedChange = { fastPingLocation = it }
+                    )
+                }
                 SettingsEditItem(
                     title = stringResource(R.string.title_pref_delay_test_url),
                     value = delayTestUrl,
@@ -717,6 +729,9 @@ fun SettingsScreen(
     if (showResetConfirm) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showResetConfirm = false },
+            modifier = appDialogModifier(),
+            shape = appDialogShape(),
+            containerColor = appDialogContainerColor(),
             title = { androidx.compose.material3.Text(stringResource(R.string.title_reset_settings)) },
             text = { androidx.compose.material3.Text(stringResource(R.string.summary_reset_settings)) },
             confirmButton = {

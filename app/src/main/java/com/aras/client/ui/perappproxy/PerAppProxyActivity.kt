@@ -34,6 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -46,6 +47,10 @@ import com.aras.client.extension.toastSuccess
 import com.aras.client.ui.base.BaseComponentActivity
 import com.aras.client.ui.compose.AppDivider
 import com.aras.client.ui.compose.AppDropdownMenuItems
+import com.aras.client.ui.compose.GlassMaterial
+import com.aras.client.ui.compose.LocalGlassPalette
+import com.aras.client.ui.compose.SquircleShape
+import com.aras.client.ui.compose.liquidGlass
 import com.aras.client.ui.compose.AppListItem
 import com.aras.client.ui.compose.AppTopBar
 import com.aras.client.ui.compose.ItemDivider
@@ -175,7 +180,9 @@ fun PerAppProxyScreen(
                         DropdownMenu(
                             expanded = showMenu,
                             onDismissRequest = { showMenu = false },
-                            containerColor = MaterialTheme.colorScheme.surface
+                            containerColor = if (LocalGlassPalette.current.isLiquid) Color.Transparent else MaterialTheme.colorScheme.surface,
+                        shape = if (LocalGlassPalette.current.isLiquid) SquircleShape(16.dp) else androidx.compose.material3.MenuDefaults.shape,
+                        modifier = if (LocalGlassPalette.current.isLiquid) Modifier.liquidGlass(LocalGlassPalette.current, GlassMaterial.Dark, SquircleShape(16.dp), elevation = 12.dp) else Modifier
                         ) {
                             AppDropdownMenuItems(PerAppMenuAction.entries, { it.labelRes }) { action ->
                                 showMenu = false
@@ -198,9 +205,17 @@ fun PerAppProxyScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
+            val glassPalette = LocalGlassPalette.current
             Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surface
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (glassPalette.isLiquid) {
+                            Modifier.liquidGlass(glassPalette, GlassMaterial.Soft, SquircleShape(18.dp), elevation = 1.dp)
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        } else Modifier
+                    ),
+                color = if (glassPalette.isLiquid) Color.Transparent else MaterialTheme.colorScheme.surface
             ) {
                 Row(
                     modifier = Modifier

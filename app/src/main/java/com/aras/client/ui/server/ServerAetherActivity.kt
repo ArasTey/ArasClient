@@ -1,6 +1,8 @@
 package com.aras.client.ui.server
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -8,19 +10,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,8 +27,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.aras.client.core.aether.AetherCore
@@ -74,9 +68,26 @@ import com.aras.client.extension.toastSuccess
 import com.aras.client.enums.EConfigType
 import com.aras.client.handler.MmkvManager
 import com.aras.client.ui.compose.CollapsiblePreferenceGroupHeader
+import com.aras.client.ui.compose.FormActionButton
+import com.aras.client.ui.compose.FormActionStyle
+import com.aras.client.ui.compose.FormCard
+import com.aras.client.ui.compose.FormCheckboxRow
+import com.aras.client.ui.compose.FormDialogTextField
+import com.aras.client.ui.compose.FormDivider
 import com.aras.client.ui.compose.FormDropdownField
+import com.aras.client.ui.compose.FormLogPanel
+import com.aras.client.ui.compose.FormNoteText
+import com.aras.client.ui.compose.FormNoteTone
+import com.aras.client.ui.compose.FormSectionHeader
 import com.aras.client.ui.compose.FormTextField
 import com.aras.client.ui.compose.FormToggleField
+import com.aras.client.ui.compose.GlassMaterial
+import com.aras.client.ui.compose.LocalGlassPalette
+import com.aras.client.ui.compose.SquircleShape
+import com.aras.client.ui.compose.appDialogContainerColor
+import com.aras.client.ui.compose.appDialogModifier
+import com.aras.client.ui.compose.appDialogShape
+import com.aras.client.ui.compose.liquidGlass
 import java.util.Locale
 
 /**
@@ -530,11 +541,9 @@ class ServerAetherActivity : BaseServerActivity() {
         )
         if (psiphon != AetherPsiphon.OFF) {
             if (!AetherCoreManager.carriersAvailable(context)) {
-                Text(
+                FormNoteText(
                     text = stringResource(R.string.aether_psiphon_unavailable),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    tone = FormNoteTone.Error,
                 )
             }
             FormDropdownField(
@@ -564,11 +573,12 @@ class ServerAetherActivity : BaseServerActivity() {
                 checked = state.aetherPsiphonBundledList,
                 onCheckedChange = { state.aetherPsiphonBundledList = it },
             )
-            OutlinedButton(
+            FormActionButton(
+                label = stringResource(R.string.aether_action_clear_psiphon),
                 onClick = {
                     if (AetherCoreManager.running() != null) {
                         context.toastError(R.string.aether_psiphon_clear_blocked)
-                        return@OutlinedButton
+                        return@FormActionButton
                     }
                     scope.launch {
                         val cleared = withContext(Dispatchers.IO) {
@@ -581,15 +591,11 @@ class ServerAetherActivity : BaseServerActivity() {
                         }
                     }
                 },
+                style = FormActionStyle.Outline,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            ) {
-                Text(stringResource(R.string.aether_action_clear_psiphon))
-            }
-            Text(
+            )
+            FormNoteText(
                 text = stringResource(R.string.aether_hint_clear_psiphon),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
         }
 
@@ -673,7 +679,7 @@ class ServerAetherActivity : BaseServerActivity() {
             expanded = expanded,
             onExpandedChange = { expanded = it },
         )
-        Text(
+        FormNoteText(
             text = if (chosen.isEmpty()) {
                 stringResource(R.string.aether_psiphon_cdn_sets_all)
             } else {
@@ -681,38 +687,21 @@ class ServerAetherActivity : BaseServerActivity() {
                     .filter { it in chosen }
                     .joinToString(", ") { set -> labels.getOrElse(set.ordinal) { set.type } }
             },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
         )
         if (expanded) {
-            Text(
+            FormNoteText(
                 text = stringResource(R.string.aether_psiphon_cdn_sets_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 2.dp),
             )
             AetherPsiphonCdnSet.entries.forEach { set ->
                 val selected = set in chosen
                 // One node per row: the row toggles, the box only shows.
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .toggleable(
-                            value = selected,
-                            role = Role.Checkbox,
-                            onValueChange = { state.setPsiphonCdnSet(set, it) },
-                        )
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(checked = selected, onCheckedChange = null)
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = labels.getOrElse(set.ordinal) { set.type },
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
+                FormCheckboxRow(
+                    label = labels.getOrElse(set.ordinal) { set.type },
+                    checked = selected,
+                    onCheckedChange = { state.setPsiphonCdnSet(set, it) },
+                )
             }
         }
     }
@@ -771,8 +760,10 @@ class ServerAetherActivity : BaseServerActivity() {
             AetherAccessMethod.SERVICE_TOKEN to stringResource(R.string.aether_access_service),
             AetherAccessMethod.TOKEN to stringResource(R.string.aether_access_token),
         )
+        val palette = LocalGlassPalette.current
+        val liquid = palette.isLiquid
 
-        Card(
+        FormCard(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
         ) {
             Column {
@@ -782,11 +773,14 @@ class ServerAetherActivity : BaseServerActivity() {
                     onExpandedChange = { expanded = it },
                 )
                 if (expanded) {
-                Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
-                Text(
-                    stringResource(R.string.aether_group_routing),
-                    style = MaterialTheme.typography.titleSmall,
-                )
+                Column(
+                    modifier = Modifier.padding(
+                        start = if (liquid) 0.dp else 16.dp,
+                        end = if (liquid) 0.dp else 16.dp,
+                        bottom = 16.dp,
+                    )
+                ) {
+                FormSectionHeader(title = stringResource(R.string.aether_group_routing))
                 FormTextField(
                     label = stringResource(R.string.aether_route_block),
                     value = state.aetherRouteBlock,
@@ -813,11 +807,8 @@ class ServerAetherActivity : BaseServerActivity() {
                     keyboardType = KeyboardType.Number,
                 )
 
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    stringResource(R.string.aether_group_core),
-                    style = MaterialTheme.typography.titleSmall,
-                )
+                Spacer(Modifier.height(4.dp))
+                FormSectionHeader(title = stringResource(R.string.aether_group_core))
                 FormTextField(
                     label = stringResource(R.string.aether_keepalive_label),
                     value = state.aetherKeepalive,
@@ -875,21 +866,16 @@ class ServerAetherActivity : BaseServerActivity() {
                     checked = state.aetherInsecure,
                     onCheckedChange = { state.aetherInsecure = it },
                 )
-                Text(
-                    stringResource(R.string.aether_insecure_hint),
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                FormNoteText(
+                    text = stringResource(R.string.aether_insecure_hint),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
                 )
 
-                Spacer(Modifier.height(16.dp))
-                HorizontalDivider()
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(8.dp))
+                FormDivider()
+                Spacer(Modifier.height(4.dp))
 
-                Text(
-                    stringResource(R.string.aether_zero_trust),
-                    style = MaterialTheme.typography.titleSmall,
-                )
+                FormSectionHeader(title = stringResource(R.string.aether_zero_trust))
                 FormTextField(
                     label = stringResource(R.string.aether_team_label),
                     value = state.aetherTeam,
@@ -959,6 +945,8 @@ class ServerAetherActivity : BaseServerActivity() {
     @Composable
     private fun MasqueSniSection(state: ServerUiState, scope: kotlinx.coroutines.CoroutineScope) {
         val context = LocalContext.current
+        val palette = LocalGlassPalette.current
+        val liquid = palette.isLiquid
         var pool by remember { mutableStateOf(MasqueSniManager.loadList()) }
         var handshake by remember {
             mutableStateOf(MmkvManager.decodeSettingsString(AppConfig.PREF_MASQUE_SNI_HANDSHAKE).orEmpty())
@@ -1166,21 +1154,28 @@ class ServerAetherActivity : BaseServerActivity() {
             }
         }
 
-        Card(
+        FormCard(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(if (liquid) 0.dp else 16.dp)) {
                 Text(
                     stringResource(R.string.masque_sni_manager),
                     style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = if (liquid) {
+                        Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)
+                    } else Modifier,
                 )
                 Spacer(Modifier.height(4.dp))
-                Text(
-                    stringResource(R.string.masque_sni_manual_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                FormNoteText(
+                    text = stringResource(R.string.masque_sni_manual_hint),
+                    contentPadding = if (liquid) {
+                        PaddingValues(horizontal = 16.dp, vertical = 2.dp)
+                    } else {
+                        PaddingValues(vertical = 2.dp)
+                    },
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(4.dp))
 
                 FormTextField(
                     label = stringResource(R.string.masque_sni_handshake_label),
@@ -1195,11 +1190,13 @@ class ServerAetherActivity : BaseServerActivity() {
                     placeholder = stringResource(R.string.masque_sni_handshake_hint),
                 )
                 if (handshakeInvalid) {
-                    Text(
-                        stringResource(R.string.masque_sni_handshake_invalid),
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
+                    FormNoteText(
+                        text = stringResource(R.string.masque_sni_handshake_invalid),
+                        tone = FormNoteTone.Error,
+                        contentPadding = PaddingValues(
+                            horizontal = if (liquid) 16.dp else 0.dp,
+                            vertical = 2.dp,
+                        ),
                     )
                 }
 
@@ -1221,18 +1218,20 @@ class ServerAetherActivity : BaseServerActivity() {
                 )
 
                 when (mode) {
-                    AetherSniMode.DEFAULT -> Text(
-                        stringResource(R.string.masque_sni_default_note),
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    AetherSniMode.DEFAULT -> FormNoteText(
+                        text = stringResource(R.string.masque_sni_default_note),
+                        contentPadding = PaddingValues(
+                            horizontal = if (liquid) 16.dp else 0.dp,
+                            vertical = 4.dp,
+                        ),
                     )
 
-                    AetherSniMode.AUTO -> Text(
-                        stringResource(R.string.masque_sni_auto_note),
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    AetherSniMode.AUTO -> FormNoteText(
+                        text = stringResource(R.string.masque_sni_auto_note),
+                        contentPadding = PaddingValues(
+                            horizontal = if (liquid) 16.dp else 0.dp,
+                            vertical = 4.dp,
+                        ),
                     )
 
                     AetherSniMode.MANUAL -> FormDropdownField(
@@ -1254,11 +1253,13 @@ class ServerAetherActivity : BaseServerActivity() {
                         if (state.aetherMasqueSni.isNotBlank() &&
                             !MasqueSniManager.isValid(state.aetherMasqueSni)
                         ) {
-                            Text(
-                                stringResource(R.string.masque_sni_invalid),
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
+                            FormNoteText(
+                                text = stringResource(R.string.masque_sni_invalid),
+                                tone = FormNoteTone.Error,
+                                contentPadding = PaddingValues(
+                                    horizontal = if (liquid) 16.dp else 0.dp,
+                                    vertical = 2.dp,
+                                ),
                             )
                         }
                     }
@@ -1275,11 +1276,13 @@ class ServerAetherActivity : BaseServerActivity() {
                         if (state.aetherMasqueSni.isNotBlank() &&
                             !MasqueSniManager.isValidList(state.aetherMasqueSni)
                         ) {
-                            Text(
-                                stringResource(R.string.masque_sni_invalid),
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
+                            FormNoteText(
+                                text = stringResource(R.string.masque_sni_invalid),
+                                tone = FormNoteTone.Error,
+                                contentPadding = PaddingValues(
+                                    horizontal = if (liquid) 16.dp else 0.dp,
+                                    vertical = 2.dp,
+                                ),
                             )
                         }
                     }
@@ -1306,18 +1309,17 @@ class ServerAetherActivity : BaseServerActivity() {
 
                 Spacer(Modifier.height(8.dp))
                 if (!hasGateway) {
-                    Text(
-                        stringResource(R.string.masque_sni_needs_gateway),
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    FormNoteText(
+                        text = stringResource(R.string.masque_sni_needs_gateway),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
                     )
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Button(
+                    FormActionButton(
+                        label = stringResource(R.string.masque_sni_test),
                         modifier = Modifier.weight(1f),
                         enabled = busy == null && hasGateway && !handshakeInvalid && testName.isNotBlank(),
                         onClick = {
@@ -1326,22 +1328,25 @@ class ServerAetherActivity : BaseServerActivity() {
                                 testName,
                             )
                         },
-                    ) { Text(stringResource(R.string.masque_sni_test), maxLines = 1) }
+                    )
                     Spacer(Modifier.width(8.dp))
-                    Button(
+                    FormActionButton(
+                        label = stringResource(R.string.masque_sni_scan),
                         modifier = Modifier.weight(1f),
                         enabled = busy == null && hasGateway && !handshakeInvalid,
                         onClick = { runScan() },
-                    ) { Text(stringResource(R.string.masque_sni_scan), maxLines = 1) }
+                    )
                 }
 
                 if (busy != null) {
-                    TextButton(onClick = {
-                        stopping = true
-                        AetherSniTester.cancel()
-                    }) {
-                        Text(stringResource(R.string.masque_sni_cancel))
-                    }
+                    FormActionButton(
+                        label = stringResource(R.string.masque_sni_cancel),
+                        onClick = {
+                            stopping = true
+                            AetherSniTester.cancel()
+                        },
+                        style = FormActionStyle.Text,
+                    )
                 }
 
                 busy?.let { working ->
@@ -1361,87 +1366,91 @@ class ServerAetherActivity : BaseServerActivity() {
                         message,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (good) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                        color = if (good) {
+                            if (liquid) palette.lit else MaterialTheme.colorScheme.primary
+                        } else {
+                            if (liquid) palette.danger else MaterialTheme.colorScheme.error
+                        },
                     )
                 }
                 elapsed?.let {
-                    Text(
-                        stringResource(R.string.masque_sni_elapsed, it),
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    FormNoteText(
+                        text = stringResource(R.string.masque_sni_elapsed, it),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
                     )
                 }
                 ipv4?.let { SniFamilyRow(it) }
                 ipv6?.let { SniFamilyRow(it) }
 
                 if (scanTotal > 0 && busy != null) {
-                    Text(
-                        stringResource(R.string.masque_sni_scanning, scanIndex, scanTotal),
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    FormNoteText(
+                        text = stringResource(R.string.masque_sni_scanning, scanIndex, scanTotal),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
                     )
                 }
 
                 if (log.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = MaterialTheme.shapes.small,
-                    ) {
-                        Text(
-                            log.takeLast(6).joinToString("\n"),
-                            modifier = Modifier.padding(10.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
-                        )
-                    }
+                    FormLogPanel(
+                        text = log.takeLast(6).joinToString("\n"),
+                        modifier = if (liquid) Modifier.padding(horizontal = 16.dp) else Modifier,
+                    )
                 }
 
                 Spacer(Modifier.height(4.dp))
-                TextButton(onClick = {
-                    draft = pool.joinToString("\n")
-                    editingList = true
-                }) { Text(stringResource(R.string.masque_sni_edit_list)) }
+                FormActionButton(
+                    label = stringResource(R.string.masque_sni_edit_list),
+                    onClick = {
+                        draft = pool.joinToString("\n")
+                        editingList = true
+                    },
+                    style = FormActionStyle.Text,
+                )
             }
         }
 
         if (editingList) {
             AlertDialog(
                 onDismissRequest = { editingList = false },
+                modifier = appDialogModifier(),
+                shape = appDialogShape(),
+                containerColor = appDialogContainerColor(),
                 title = { Text(stringResource(R.string.masque_sni_list_title)) },
                 text = {
                     Column {
-                        OutlinedTextField(
+                        FormDialogTextField(
                             value = draft,
                             onValueChange = { draft = it },
                             modifier = Modifier.fillMaxWidth().height(220.dp),
-                            textStyle = MaterialTheme.typography.bodySmall,
+                            textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                         )
                         Spacer(Modifier.height(8.dp))
-                        Text(
-                            stringResource(R.string.masque_sni_list_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        FormNoteText(
+                            text = stringResource(R.string.masque_sni_list_hint),
+                            contentPadding = PaddingValues(vertical = 2.dp),
                         )
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = {
-                        val clean = MasqueSniManager.saveList(draft.lines())
-                        pool = clean
-                        if (MasqueSniManager.normalize(state.aetherMasqueSni) !in clean) {
-                            state.aetherMasqueSni = clean.firstOrNull().orEmpty()
-                        }
-                        editingList = false
-                    }) { Text(stringResource(R.string.acc_save)) }
+                    FormActionButton(
+                        label = stringResource(R.string.acc_save),
+                        onClick = {
+                            val clean = MasqueSniManager.saveList(draft.lines())
+                            pool = clean
+                            if (MasqueSniManager.normalize(state.aetherMasqueSni) !in clean) {
+                                state.aetherMasqueSni = clean.firstOrNull().orEmpty()
+                            }
+                            editingList = false
+                        },
+                        style = FormActionStyle.Text,
+                    )
                 },
                 dismissButton = {
-                    TextButton(onClick = { editingList = false }) {
-                        Text(stringResource(R.string.action_cancel))
-                    }
+                    FormActionButton(
+                        label = stringResource(R.string.action_cancel),
+                        onClick = { editingList = false },
+                        style = FormActionStyle.Text,
+                    )
                 },
             )
         }
@@ -1453,7 +1462,12 @@ class ServerAetherActivity : BaseServerActivity() {
             if (result.family == AetherIpVersion.V4) R.string.masque_sni_ipv4
             else R.string.masque_sni_ipv6
         )
-        val color = if (result.success) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+        val palette = LocalGlassPalette.current
+        val color = if (result.success) {
+            if (palette.isLiquid) palette.lit else MaterialTheme.colorScheme.primary
+        } else {
+            if (palette.isLiquid) palette.danger else MaterialTheme.colorScheme.error
+        }
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
             verticalAlignment = Alignment.Top,
@@ -1516,6 +1530,13 @@ class ServerAetherActivity : BaseServerActivity() {
         val key = identity.primary
         val hasKey = key != null
         var expanded by rememberSaveable { mutableStateOf(false) }
+        val palette = LocalGlassPalette.current
+        val liquid = palette.isLiquid
+        val contentStart = if (liquid) 0.dp else 16.dp
+        val labelPadding = PaddingValues(
+            horizontal = if (liquid) 16.dp else 0.dp,
+            vertical = 0.dp,
+        )
 
         fun runOneShot(label: String, block: ((String) -> Unit) -> Unit) {
             if (busy != null) return
@@ -1533,7 +1554,7 @@ class ServerAetherActivity : BaseServerActivity() {
             }
         }
 
-        Card(
+        FormCard(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
         ) {
             Column {
@@ -1545,7 +1566,7 @@ class ServerAetherActivity : BaseServerActivity() {
                     onExpandedChange = { expanded = it },
                 )
                 if (expanded) {
-                Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp)) {
+                Column(modifier = Modifier.padding(start = contentStart, end = contentStart)) {
 
                 // Where the calls that register and renew the key go, the server
                 // name of their ClientHello and their HTTP host: each left blank
@@ -1587,56 +1608,83 @@ class ServerAetherActivity : BaseServerActivity() {
                 Spacer(Modifier.height(8.dp))
 
                 if (key != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = if (liquid) 16.dp else 0.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
                             "\u2713",
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = if (liquid) palette.lit else MaterialTheme.colorScheme.primary,
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
                             stringResource(R.string.server_lab_aether_key_ready),
                             style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                     Spacer(Modifier.height(6.dp))
-                    Text(key.deviceId, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                    val metaModifier = Modifier.padding(horizontal = if (liquid) 16.dp else 0.dp)
+                    val metaColor = if (liquid) palette.faint else MaterialTheme.colorScheme.onSurfaceVariant
+                    Text(
+                        key.deviceId,
+                        modifier = metaModifier,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = metaColor,
+                    )
                     if (key.ipv4.isNotBlank()) {
-                        Text(key.ipv4, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                        Text(
+                            key.ipv4,
+                            modifier = metaModifier,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = metaColor,
+                        )
                     }
                     if (key.ipv6.isNotBlank()) {
-                        Text(key.ipv6, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                        Text(
+                            key.ipv6,
+                            modifier = metaModifier,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = metaColor,
+                        )
                     }
                 } else {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = if (liquid) 16.dp else 0.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
                             "\u2022",
                             style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.secondary,
+                            color = if (liquid) palette.accent else MaterialTheme.colorScheme.secondary,
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
                             stringResource(R.string.server_lab_aether_no_identity),
                             style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                 }
 
                 Spacer(Modifier.height(16.dp))
-                HorizontalDivider()
+                FormDivider()
                 Spacer(Modifier.height(16.dp))
 
                 // Step 1 — the key. Registered with the tunnel up, because the
                 // registration has to reach Cloudflare's API.
                 StepHeader(1, keyLabel, busy == keyLabel)
-                Text(
-                    onKeyLabel,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                FormNoteText(
+                    text = onKeyLabel,
+                    contentPadding = labelPadding,
                 )
                 Spacer(Modifier.height(8.dp))
-                Button(
-                    enabled = busy == null,
+                FormActionButton(
+                    label = if (busy == keyLabel) workingLabel else keyLabel,
                     onClick = {
                         runOneShot(keyLabel) { onLine ->
                             AetherIdentityManager.renew(
@@ -1648,34 +1696,33 @@ class ServerAetherActivity : BaseServerActivity() {
                             }
                         }
                     },
-                ) {
-                    if (busy == keyLabel) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    Text(if (busy == keyLabel) workingLabel else keyLabel)
-                }
+                    enabled = busy == null,
+                    loading = busy == keyLabel,
+                    fillWidth = liquid,
+                    modifier = if (liquid) Modifier.padding(horizontal = 16.dp) else Modifier,
+                )
                 }
                 }
 
-                Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+                Column(
+                    modifier = Modifier.padding(start = contentStart, end = contentStart, bottom = 16.dp)
+                ) {
                 Spacer(Modifier.height(20.dp))
 
                 // Step 2 — the endpoint. Swept with the tunnel off, so the scan sees
                 // the network the tunnel will actually be used from.
                 StepHeader(2, scanLabel, busy == scanLabel)
-                Text(
-                    offKeyLabel,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                FormNoteText(
+                    text = offKeyLabel,
+                    contentPadding = labelPadding,
                 )
                 Spacer(Modifier.height(8.dp))
-                Button(
-                    enabled = busy == null && hasKey,
+                FormActionButton(
+                    label = when {
+                        busy == scanLabel -> workingLabel
+                        !hasKey -> scanNeedsKeyLabel
+                        else -> scanLabel
+                    },
                     onClick = {
                         runOneShot(scanLabel) { onLine ->
                             // The scan is only worth running because it changes the
@@ -1701,29 +1748,17 @@ class ServerAetherActivity : BaseServerActivity() {
                             }
                         }
                     },
-                ) {
-                    if (busy == scanLabel) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    Text(
-                        when {
-                            busy == scanLabel -> workingLabel
-                            !hasKey -> scanNeedsKeyLabel
-                            else -> scanLabel
-                        }
-                    )
-                }
+                    enabled = busy == null && hasKey,
+                    loading = busy == scanLabel,
+                    fillWidth = liquid,
+                    modifier = if (liquid) Modifier.padding(horizontal = 16.dp) else Modifier,
+                )
 
                 Spacer(Modifier.height(12.dp))
-                TextButton(
-                    enabled = busy == null && hasKey,
+                FormActionButton(
+                    label = resetLabel,
                     onClick = {
-                        if (busy != null) return@TextButton
+                        if (busy != null) return@FormActionButton
                         busy = resetLabel
                         log.clear()
                         scope.launch(Dispatchers.IO) {
@@ -1734,29 +1769,22 @@ class ServerAetherActivity : BaseServerActivity() {
                             }
                         }
                     },
-                ) { Text(resetLabel) }
+                    enabled = busy == null && hasKey,
+                    style = FormActionStyle.Text,
+                )
 
                 Spacer(Modifier.height(8.dp))
-                Text(
-                    noteLabel,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                FormNoteText(
+                    text = noteLabel,
+                    contentPadding = labelPadding,
                 )
 
                 if (log.isNotEmpty()) {
                     Spacer(Modifier.height(16.dp))
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = MaterialTheme.shapes.small,
-                    ) {
-                        Text(
-                            log.takeLast(10).joinToString("\n"),
-                            modifier = Modifier.padding(10.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
-                        )
-                    }
+                    FormLogPanel(
+                        text = log.takeLast(10).joinToString("\n"),
+                        modifier = if (liquid) Modifier.padding(horizontal = 16.dp) else Modifier,
+                    )
                 }
                 }
             }
@@ -1765,17 +1793,49 @@ class ServerAetherActivity : BaseServerActivity() {
 
     @Composable
     private fun StepHeader(number: Int, label: String, working: Boolean) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Surface(
-                shape = MaterialTheme.shapes.extraSmall,
-                color = if (working) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.secondaryContainer,
-            ) {
-                Text(
-                    number.toString(),
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                    style = MaterialTheme.typography.labelLarge,
-                )
+        val palette = LocalGlassPalette.current
+        val liquid = palette.isLiquid
+        Row(
+            modifier = if (liquid) {
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)
+            } else Modifier,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (liquid) {
+                Box(
+                    modifier = Modifier
+                        .liquidGlass(
+                            palette = palette,
+                            material = GlassMaterial.Soft,
+                            shape = SquircleShape(9.dp),
+                            selected = working,
+                            elevation = 1.dp,
+                        )
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        number.toString(),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = when {
+                            working && palette.isDark -> Color.White
+                            working -> Color(0xFF063A5E)
+                            else -> palette.accent
+                        },
+                    )
+                }
+            } else {
+                Surface(
+                    shape = MaterialTheme.shapes.extraSmall,
+                    color = if (working) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.secondaryContainer,
+                ) {
+                    Text(
+                        number.toString(),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
             }
             Spacer(Modifier.width(8.dp))
             Text(label, style = MaterialTheme.typography.titleSmall)

@@ -36,6 +36,9 @@ import com.aras.client.ui.compose.SettingsSwitchItem
 import com.aras.client.ui.compose.VersionInfoBlock
 import com.aras.client.ui.compose.formatBytes
 import com.aras.client.ui.compose.verticalScrollbar
+import com.aras.client.ui.compose.appDialogContainerColor
+import com.aras.client.ui.compose.appDialogModifier
+import com.aras.client.ui.compose.appDialogShape
 
 class CheckUpdateActivity : BaseComponentActivity() {
 
@@ -200,7 +203,9 @@ fun CheckUpdateScreen(
                     )
                 }
             },
-            containerColor = MaterialTheme.colorScheme.surface
+            modifier = appDialogModifier(),
+        shape = appDialogShape(),
+        containerColor = appDialogContainerColor()
         )
     }
 }

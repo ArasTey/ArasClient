@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
@@ -53,6 +54,10 @@ import com.aras.client.handler.SettingsManager
 import com.aras.client.helper.QRCodeScanContract
 import com.aras.client.ui.base.HelperBaseComponentActivity
 import com.aras.client.ui.compose.AppDropdownMenuItems
+import com.aras.client.ui.compose.GlassMaterial
+import com.aras.client.ui.compose.LocalGlassPalette
+import com.aras.client.ui.compose.SquircleShape
+import com.aras.client.ui.compose.liquidGlass
 import com.aras.client.ui.compose.AppTopBar
 import com.aras.client.ui.compose.ItemDivider
 import com.aras.client.ui.compose.ReorderableListItem
@@ -199,7 +204,9 @@ fun RoutingSettingScreen(
                         DropdownMenu(
                             expanded = showMenu,
                             onDismissRequest = { showMenu = false },
-                            containerColor = MaterialTheme.colorScheme.surface
+                            containerColor = if (LocalGlassPalette.current.isLiquid) Color.Transparent else MaterialTheme.colorScheme.surface,
+                        shape = if (LocalGlassPalette.current.isLiquid) SquircleShape(16.dp) else androidx.compose.material3.MenuDefaults.shape,
+                        modifier = if (LocalGlassPalette.current.isLiquid) Modifier.liquidGlass(LocalGlassPalette.current, GlassMaterial.Dark, SquircleShape(16.dp), elevation = 12.dp) else Modifier
                         ) {
                             AppDropdownMenuItems(RoutingMenuAction.entries, { it.labelRes }) { action ->
                                 showMenu = false

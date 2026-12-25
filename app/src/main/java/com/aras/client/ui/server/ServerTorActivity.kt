@@ -1,20 +1,17 @@
 package com.aras.client.ui.server
 
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.padding
 import com.aras.client.R
 import com.aras.client.dto.entities.ProfileItem
 import com.aras.client.enums.EConfigType
 import com.aras.client.fmt.CarrierFmt
 import com.aras.client.ui.compose.CarrierPortField
 import com.aras.client.ui.compose.FormDropdownField
+import com.aras.client.ui.compose.FormNoteText
 import com.aras.client.ui.compose.FormTextField
 
 /**
@@ -79,11 +76,9 @@ class ServerTorActivity : BaseServerActivity() {
                 onValueChange = { uiState.aetherListenPort = it },
                 pickAuto = { pickCarrierListenPort() },
             )
-            Text(
-                stringResource(R.string.server_lab_tor_note),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            FormNoteText(
+                text = stringResource(R.string.server_lab_tor_note),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             )
         }
     }

@@ -3,11 +3,14 @@ package com.aras.client.ui.main
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,14 +44,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -56,6 +63,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -80,6 +88,10 @@ import com.aras.client.handler.FreeSubManager
 import com.aras.client.handler.ArasExportImportManager
 import com.aras.client.handler.MmkvManager
 import com.aras.client.ui.compose.CardCornerRadius
+import com.aras.client.ui.compose.GlassMaterial
+import com.aras.client.ui.compose.SquircleShape
+import com.aras.client.ui.compose.liquidGlass
+import com.aras.client.ui.compose.pressScale
 import com.aras.client.ui.compose.FlagIcon
 import com.aras.client.ui.compose.LocalGlassPalette
 import com.aras.client.ui.compose.LocalTvMode
@@ -220,14 +232,15 @@ private fun ServerListPage(
         LocateTargetEffect(locateTarget, servers, gridState, onLocateHandled)
         ScrollToTopEffect(scrollToTopTick, gridState)
 
+        val gridGap = if (LocalGlassPalette.current.isLiquid) 10.dp else 8.dp
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             state = gridState,
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScrollbar(gridState),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(gridGap),
+            verticalArrangement = Arrangement.spacedBy(gridGap),
             contentPadding = contentPadding
         ) {
             itemsIndexed(items = servers, key = { _, item -> item.guid }, contentType = { _, _ -> "server" }) { _, serverCache ->
@@ -278,7 +291,7 @@ private fun ServerListPage(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScrollbar(listState),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(if (LocalGlassPalette.current.isLiquid) 8.dp else 6.dp),
             contentPadding = contentPadding
         ) {
             itemsIndexed(items = servers, key = { _, item -> item.guid }, contentType = { _, _ -> "server" }) { _, serverCache ->
@@ -657,12 +670,29 @@ private fun ServerCardRow(
     }
     val palette = LocalGlassPalette.current
     val isTv = LocalTvMode.current
-    val cardShape = RoundedCornerShape(CardCornerRadius)
+    val liquid = palette.isLiquid
+    // Glass keeps the liquid shader's squircle path but uses the same corner
+    // radius as the normal card, with smoothing off so the geometry matches it.
+    val cardShape = if (liquid) {
+        SquircleShape(CardCornerRadius, smoothing = 0f)
+    } else {
+        RoundedCornerShape(CardCornerRadius)
+    }
+    val chipShape = if (liquid) RoundedCornerShape(999.dp) else RoundedCornerShape(6.dp)
     val cardBrush = if (isSelected) {
         SolidColor(palette.selectedTop)
     } else {
         SolidColor(MaterialTheme.colorScheme.surfaceContainerLow)
     }
+    // Selection glides instead of snapping: the pane clears into the lens, the
+    // accent wash blooms and the card lifts on one spring, and reverses just as
+    // smoothly when another card is picked.
+    val selection by animateFloatAsState(
+        targetValue = if (isSelected) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.74f, stiffness = 420f),
+        label = "cardSelection",
+    )
+    val interactionSource = remember { MutableInteractionSource() }
     val pingColor = smartPingColor(testDelayMillis, palette)
     // `isTesting` is now this card's own round, so a neighbour that has never been
     // measured keeps its gauge instead of pulsing along.
@@ -679,7 +709,7 @@ private fun ServerCardRow(
             // is the only place that boundary is curved, so the ring reads as
             // thinner around the four corners than along the edges.
             .then(
-                if (isSelected) {
+                if (isSelected && !liquid) {
                     Modifier.glassSelectionRing(palette)
                 } else {
                     Modifier
@@ -690,15 +720,34 @@ private fun ServerCardRow(
                     stateDescription = selectedStateDescription
                 }
             }
-            .clip(cardShape)
-            .background(cardBrush)
+            .then(
+                if (liquid) {
+                    Modifier
+                        .pressScale(interactionSource, 0.975f)
+                        .liquidGlass(
+                            palette = palette,
+                            material = GlassMaterial.Regular,
+                            shape = cardShape,
+                            selected = isSelected,
+                            selection = selection,
+                            elevation = 3.dp + 6.dp * selection,
+                        )
+                } else {
+                    Modifier.clip(cardShape).background(cardBrush)
+                }
+            )
             .tvFocusRing(cardShape, width = 2.5.dp, focusScale = 1.01f)
-            .clickable(onClick = onClick)
+            .clickable(interactionSource = interactionSource, onClick = onClick)
             .then(dragModifier)
             // Both columns of the narrow card are stretched to the taller one, so the
             // chip row and the gauge share a bottom line.
             .then(if (doubleColumnDisplay) Modifier.height(IntrinsicSize.Max) else Modifier)
-            .padding(start = 10.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+            .padding(
+                start = if (palette.isLiquid) 16.dp else 10.dp,
+                end = if (palette.isLiquid) 10.dp else 6.dp,
+                top = if (palette.isLiquid) 13.dp else 10.dp,
+                bottom = if (palette.isLiquid) 13.dp else 10.dp,
+            ),
         // The two-column card stacks ⋮ / flag / gauge down its right edge, so its
         // columns must start at the same top line; the wide card centers instead.
         verticalAlignment = if (doubleColumnDisplay) Alignment.Top else Alignment.CenterVertically
@@ -713,7 +762,7 @@ private fun ServerCardRow(
             Text(
                 remarks,
                 style = MaterialTheme.typography.bodyMedium.copy(
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = if (liquid) FontWeight.Bold else FontWeight.SemiBold,
                     lineBreak = LineBreak.Paragraph
                 ),
                 maxLines = 1,
@@ -739,74 +788,31 @@ private fun ServerCardRow(
             }
             Spacer(modifier = Modifier.height(5.dp))
             if (!doubleColumnDisplay) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        typeDescription,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = typeTint,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(typeTint.copy(alpha = 0.13f))
-                            .padding(horizontal = 7.dp, vertical = 2.dp)
-                    )
-                    if (testResult.isNotBlank()) {
-                        Text(
-                            testResult,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = pingColor,
-                            maxLines = 1,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(pingColor.copy(alpha = 0.13f))
-                                .padding(horizontal = 7.dp, vertical = 2.dp)
-                        )
-                    }
-                    if (countryIso != null) {
-                        FlagIcon(
-                            iso = countryIso,
-                            modifier = Modifier.padding(start = 4.dp)
-                        )
-                    }
-                }
+                ProtocolChipRow(
+                    typeDescription = typeDescription,
+                    testResult = testResult,
+                    countryIso = countryIso,
+                    typeTint = typeTint,
+                    pingColor = pingColor,
+                    chipShape = chipShape,
+                    liquid = liquid,
+                    showFlag = true,
+                )
             } else {
                 // Narrow card: one chip row at the bottom, protocol then delay, so the
                 // flag and the gauge can own the right edge above it. The slack sits in
                 // the middle, keeping the chip row on the gauge's line.
                 Spacer(modifier = Modifier.weight(1f))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        typeDescription,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = typeTint,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .background(typeTint.copy(alpha = 0.13f), RoundedCornerShape(6.dp))
-                            .padding(horizontal = 7.dp, vertical = 2.dp)
-                    )
-                    if (testResult.isNotBlank()) {
-                        Text(
-                            testResult,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = pingColor,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier
-                                .background(pingColor.copy(alpha = 0.13f), RoundedCornerShape(6.dp))
-                                .padding(horizontal = 7.dp, vertical = 2.dp)
-                        )
-                    }
-                }
+                ProtocolChipRow(
+                    typeDescription = typeDescription,
+                    testResult = testResult,
+                    countryIso = countryIso,
+                    typeTint = typeTint,
+                    pingColor = pingColor,
+                    chipShape = chipShape,
+                    liquid = liquid,
+                    showFlag = false,
+                )
             }
         }
 
@@ -884,6 +890,136 @@ private fun ServerCardRow(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Protocol label chip that keeps the chip row on one line. When the label does
+ * not fit beside the delay chip the font, chip padding and chip size shrink
+ * together; when even the smallest single-line scale would not fit, the label
+ * is ellipsized instead of wrapping onto a second line, so a compact card never
+ * grows taller or breaks its bottom line.
+ *
+ * The row measures its own laid-out width instead of using BoxWithConstraints:
+ * the two-column card asks its children for intrinsic heights so the chip row
+ * and the gauge can share a bottom line, and SubcomposeLayout-backed
+ * constraints cannot answer that query.
+ */
+@Composable
+private fun ProtocolChipRow(
+    typeDescription: String,
+    testResult: String,
+    countryIso: String?,
+    typeTint: Color,
+    pingColor: Color,
+    chipShape: Shape,
+    liquid: Boolean,
+    showFlag: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val labelStyle = MaterialTheme.typography.labelSmall
+    val baseFontSize = labelStyle.fontSize.value
+    val hPad = if (liquid) 9.dp else 7.dp
+    val vPad = if (liquid) 3.dp else 2.dp
+    val gap = 6.dp
+    val chipAlpha = if (liquid) 0.17f else 0.13f
+    val measurer = rememberTextMeasurer()
+    var rowWidthPx by remember { mutableStateOf(0) }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .onSizeChanged { size ->
+                if (size.width > 0 && size.width != rowWidthPx) rowWidthPx = size.width
+            }
+    ) {
+        val density = LocalDensity.current
+        val hPadPx = with(density) { hPad.toPx() }
+        val gapPx = with(density) { gap.toPx() }
+        val hasFlag = showFlag && !countryIso.isNullOrBlank()
+        val flagWidthPx = if (hasFlag) {
+            with(density) { (20.dp + 4.dp).toPx() } + gapPx
+        } else {
+            0f
+        }
+        val delayChipWidthPx = if (testResult.isNotBlank()) {
+            measurer.measure(
+                text = testResult,
+                style = labelStyle,
+                maxLines = 1,
+                softWrap = false,
+            ).size.width.toFloat() + hPadPx * 2f + gapPx
+        } else {
+            0f
+        }
+        // Leave a hair of slack so rounding on the last glyph never clips it.
+        val availableProtocolWidthPx =
+            (rowWidthPx - delayChipWidthPx - flagWidthPx - with(density) { 1.dp.toPx() })
+                .coerceAtLeast(1f)
+        val naturalTextWidthPx = measurer.measure(
+            text = typeDescription,
+            style = labelStyle,
+            maxLines = 1,
+            softWrap = false,
+        ).size.width.toFloat()
+        val naturalChipWidthPx = naturalTextWidthPx + hPadPx * 2f
+        val singleLineScale = if (rowWidthPx > 0 && naturalChipWidthPx > 0f) {
+            availableProtocolWidthPx / naturalChipWidthPx
+        } else {
+            1f
+        }
+        val minSingleLineScale = 0.78f
+        val scale = singleLineScale.coerceIn(minSingleLineScale, 1f)
+        val scaledStyle = labelStyle.copy(
+            fontSize = (baseFontSize * scale).sp,
+            lineHeight = (labelStyle.lineHeight.value * scale).sp,
+        )
+        // Padding follows the same scale as the label so the chip keeps its proportions
+        // whether it renders at full size or shrunk to fit beside the delay chip.
+        val scaledHPad = hPad * (0.7f + 0.3f * scale)
+        val scaledVPad = vPad * (0.75f + 0.25f * scale)
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(gap),
+        ) {
+            // Weighted with fill = false: the chip takes only what it needs when
+            // it fits, and is capped at the remaining row width when it does not,
+            // where the single-line ellipsis takes over instead of wrapping.
+            Text(
+                text = typeDescription,
+                style = scaledStyle,
+                color = typeTint,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .clip(chipShape)
+                    .background(typeTint.copy(alpha = chipAlpha))
+                    .padding(horizontal = scaledHPad, vertical = scaledVPad)
+            )
+            if (testResult.isNotBlank()) {
+                Text(
+                    text = testResult,
+                    style = labelStyle,
+                    color = pingColor,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip,
+                    modifier = Modifier
+                        .clip(chipShape)
+                        .background(pingColor.copy(alpha = chipAlpha))
+                        .padding(horizontal = hPad, vertical = vPad)
+                )
+            }
+            if (hasFlag) {
+                FlagIcon(
+                    iso = countryIso,
+                    modifier = Modifier.padding(start = 4.dp)
+                )
             }
         }
     }

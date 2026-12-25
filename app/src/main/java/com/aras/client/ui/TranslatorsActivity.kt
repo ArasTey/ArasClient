@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -35,6 +36,10 @@ import com.aras.client.dto.TranslatorsCredit
 import com.aras.client.dto.TranslatorsParser
 import com.aras.client.ui.base.BaseComponentActivity
 import com.aras.client.ui.compose.AppTopBar
+import com.aras.client.ui.compose.GlassMaterial
+import com.aras.client.ui.compose.LocalGlassPalette
+import com.aras.client.ui.compose.SquircleShape
+import com.aras.client.ui.compose.liquidGlass
 import com.aras.client.ui.compose.NavigationBarsSpacer
 import com.aras.client.ui.compose.tvFocusRing
 import com.aras.client.util.Utils
@@ -86,10 +91,18 @@ fun TranslatorsScreen(onBackClick: () -> Unit) {
 
 @Composable
 private fun TranslationCreditCard(credit: TranslatorsCredit) {
+    val palette = LocalGlassPalette.current
+    val liquid = palette.isLiquid
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (liquid) Modifier.liquidGlass(palette, GlassMaterial.Regular, SquircleShape(16.dp), elevation = 2.dp)
+                else Modifier
+            ),
+        shape = if (liquid) SquircleShape(16.dp) else CardDefaults.shape,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            containerColor = if (liquid) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerLow
         )
     ) {
         Column {

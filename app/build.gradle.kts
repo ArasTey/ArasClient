@@ -20,8 +20,8 @@ android {
         applicationId = "com.aras.client"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1905
-        versionName = "1.9.5"
+        versionCode = 1906
+        versionName = "1.9.6"
 
         val abiFilterList = (properties["ABI_FILTERS"] as? String)?.split(';')
         splits {
@@ -191,6 +191,9 @@ dependencies {
 
     // Reorderable list
     implementation(libs.reorderable)
+
+    // Wallpaper palette for Dynamic colours below Android 12
+    implementation(libs.androidx.palette)
 
     // Testing Libraries
     testImplementation(libs.junit)

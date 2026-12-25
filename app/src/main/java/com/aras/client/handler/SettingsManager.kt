@@ -429,6 +429,13 @@ object SettingsManager {
     fun isFastPingMode(): Boolean = getPingMode() == AppConfig.PING_MODE_FAST
 
     /**
+     * Whether a successful Pattng fast ping should follow up with the same
+     * egress IP/country lookup the standard ping performs.
+     */
+    fun isFastPingLocationEnabled(): Boolean =
+        MmkvManager.decodeSettingsBool(AppConfig.PREF_PING_FAST_LOCATION, true)
+
+    /**
      * Retrieves the currently selected VPN interface address configuration.
      * This method reads the user's preference for VPN interface addressing and returns
      * the corresponding configuration containing IPv4 and IPv6 addresses.
@@ -531,6 +538,7 @@ object SettingsManager {
         ensureDefaultValue(AppConfig.PREF_OBSERVATORY_LEAST_LOAD_SAMPLING, AppConfig.OBSERVATORY_LEAST_LOAD_SAMPLING)
         ensureDefaultValue(AppConfig.PREF_OBSERVATORY_LEAST_LOAD_TIMEOUT, AppConfig.OBSERVATORY_LEAST_LOAD_TIMEOUT)
         ensureDefaultValue(AppConfig.PREF_PING_MODE, AppConfig.DEFAULT_PING_MODE)
+        ensureDefaultValue(AppConfig.PREF_PING_FAST_LOCATION, "true")
     }
 
     private const val KEY_OBSERVATORY_LEAST_PING_DEFAULT_MIGRATED =

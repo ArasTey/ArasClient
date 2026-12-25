@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,7 +52,11 @@ import androidx.compose.ui.unit.dp
 import com.aras.client.AppConfig
 import com.aras.client.R
 import com.aras.client.extension.ltrIsolated
+import com.aras.client.ui.compose.GlassMaterial
 import com.aras.client.ui.compose.LocalGlassPalette
+import com.aras.client.ui.compose.SquircleShape
+import com.aras.client.ui.compose.liquidGlass
+import com.aras.client.ui.compose.pressScale
 import com.aras.client.ui.compose.LocalTvMode
 import com.aras.client.ui.compose.rememberIsTelevision
 import com.aras.client.ui.compose.tvFocusRing
@@ -139,6 +144,8 @@ fun MainMenuSheet(
     )
     // A sheet lives in its own window; re-detect instead of trusting the local.
     val isTv = LocalTvMode.current || rememberIsTelevision()
+    val palette = LocalGlassPalette.current
+    val sheetShape = if (palette.isLiquid) SquircleShape(28.dp) else androidx.compose.material3.BottomSheetDefaults.ExpandedShape
     val firstTile = remember { FocusRequester() }
     LaunchedEffect(isTv) {
         if (!isTv) return@LaunchedEffect
@@ -157,12 +164,18 @@ fun MainMenuSheet(
         // anchor (skipPartiallyExpanded) plus a fixed-height inner scroll column
         // keeps it visually stable while still letting a downward drag dismiss.
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = sheetShape,
+        containerColor = if (palette.isLiquid) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         CompositionLocalProvider(LocalDensity provides density, LocalTvMode provides isTv) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(
+                    if (palette.isLiquid) {
+                        Modifier.liquidGlass(palette, GlassMaterial.Dark, sheetShape, elevation = 12.dp)
+                    } else Modifier
+                )
                 // Cap the content so the sheet never needs internal scroll
                 // chasing; everything below scrolls inside this column. On a TV
                 // the cap has to follow the window, since the density rebase
@@ -177,9 +190,16 @@ fun MainMenuSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                    .border(0.7.dp, LocalGlassPalette.current.hairline, RoundedCornerShape(18.dp))
+                    .then(
+                        if (palette.isLiquid) {
+                            Modifier.liquidGlass(palette, GlassMaterial.Soft, SquircleShape(18.dp), elevation = 1.dp)
+                        } else {
+                            Modifier
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                                .border(0.7.dp, palette.hairline, RoundedCornerShape(18.dp))
+                        }
+                    )
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -306,14 +326,24 @@ private fun MenuTileCard(
     // Every tile icon shares one accent so the hub reads as a single family.
     val accent = palette.accent
     val tileFill = if (palette.isDark) Color(0x14FFFFFF) else Color(0xF2FFFFFF)
-    val tileShape = RoundedCornerShape(18.dp)
+    val tileShape = if (palette.isLiquid) SquircleShape(18.dp) else RoundedCornerShape(18.dp)
+    val interactionSource = remember { MutableInteractionSource() }
     Column(
         modifier = modifier
-            .clip(tileShape)
-            .background(tileFill)
+            .then(
+                if (palette.isLiquid) {
+                    Modifier
+                        .pressScale(interactionSource, 0.965f)
+                        .liquidGlass(palette, GlassMaterial.Regular, tileShape, elevation = 1.dp)
+                } else {
+                    Modifier
+                        .clip(tileShape)
+                        .background(tileFill)
+                        .border(0.7.dp, palette.hairline, tileShape)
+                }
+            )
             .tvFocusRing(tileShape, width = 2.dp, focusScale = 1.03f)
-            .border(0.7.dp, palette.hairline, tileShape)
-            .clickable(onClick = onClick)
+            .clickable(interactionSource = interactionSource, onClick = onClick)
             .padding(vertical = 14.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -348,7 +378,7 @@ private fun MenuTileCard(
             text = subtitle,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
@@ -363,15 +393,25 @@ private fun WideActionRow(
 ) {
     val palette = LocalGlassPalette.current
     val fill = if (palette.isDark) Color(0x14FFFFFF) else Color(0xF2FFFFFF)
-    val rowShape = RoundedCornerShape(14.dp)
+    val rowShape = if (palette.isLiquid) SquircleShape(14.dp) else RoundedCornerShape(14.dp)
+    val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(rowShape)
-            .background(fill)
+            .then(
+                if (palette.isLiquid) {
+                    Modifier
+                        .pressScale(interactionSource, 0.985f)
+                        .liquidGlass(palette, GlassMaterial.Regular, rowShape, elevation = 1.dp)
+                } else {
+                    Modifier
+                        .clip(rowShape)
+                        .background(fill)
+                        .border(0.7.dp, palette.hairline, rowShape)
+                }
+            )
             .tvFocusRing(rowShape, width = 2.dp)
-            .border(0.7.dp, palette.hairline, rowShape)
-            .clickable(onClick = onClick)
+            .clickable(interactionSource = interactionSource, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
@@ -402,14 +442,24 @@ private fun ContactChip(
 ) {
     val palette = LocalGlassPalette.current
     val chipFill = if (palette.isDark) Color(0x14FFFFFF) else Color(0xF2FFFFFF)
-    val chipShape = RoundedCornerShape(14.dp)
+    val chipShape = if (palette.isLiquid) SquircleShape(14.dp) else RoundedCornerShape(14.dp)
+    val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
-            .clip(chipShape)
-            .background(chipFill)
+            .then(
+                if (palette.isLiquid) {
+                    Modifier
+                        .pressScale(interactionSource, 0.97f)
+                        .liquidGlass(palette, GlassMaterial.Clear, chipShape, elevation = 0.dp)
+                } else {
+                    Modifier
+                        .clip(chipShape)
+                        .background(chipFill)
+                        .border(0.7.dp, palette.hairline, chipShape)
+                }
+            )
             .tvFocusRing(chipShape, width = 2.dp)
-            .border(0.7.dp, palette.hairline, chipShape)
-            .clickable(onClick = onClick)
+            .clickable(interactionSource = interactionSource, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center

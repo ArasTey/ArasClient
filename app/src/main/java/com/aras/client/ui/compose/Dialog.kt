@@ -43,6 +43,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.aras.client.R
 
+
 /** A dialog button that a D-pad can see: taller and ringed on TV, untouched elsewhere. */
 @Composable
 private fun Modifier.tvDialogButton(): Modifier = this
@@ -69,6 +70,8 @@ fun ConfirmDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = appDialogModifier(),
+        shape = appDialogShape(),
         title = title?.let { { Text(it) } },
         text = { Text(message, style = MaterialTheme.typography.bodyMedium) },
         confirmButton = {
@@ -95,7 +98,7 @@ fun ConfirmDialog(
                 }
             }
         },
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = appDialogContainerColor()
     )
 }
 
@@ -139,6 +142,8 @@ fun InputDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = appDialogModifier(),
+        shape = appDialogShape(),
         title = { Text(title) },
         text = {
             Column(
@@ -173,7 +178,7 @@ fun InputDialog(
         dismissButton = {
             TextButton(onClick = onDismiss, modifier = Modifier.tvDialogButton()) { Text(dismissText) }
         },
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = appDialogContainerColor()
     )
 }
 
@@ -185,6 +190,8 @@ fun QRCodeDialog(
     if (bitmap == null) return
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = appDialogModifier(),
+        shape = appDialogShape(),
         text = {
             Image(
                 bitmap = bitmap.asImageBitmap(),
@@ -199,7 +206,7 @@ fun QRCodeDialog(
                 Text(stringResource(R.string.action_close))
             }
         },
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = appDialogContainerColor()
     )
 }
 
@@ -221,6 +228,8 @@ fun <T> SelectListDialog(
     val rowShape = RoundedCornerShape(10.dp)
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = appDialogModifier(),
+        shape = appDialogShape(),
         title = title?.let { { Text(it) } },
         text = {
             LazyColumn {
@@ -264,6 +273,6 @@ fun <T> SelectListDialog(
                 Text(stringResource(R.string.action_cancel))
             }
         },
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = appDialogContainerColor()
     )
 }

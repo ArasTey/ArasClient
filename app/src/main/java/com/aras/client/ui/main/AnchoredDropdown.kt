@@ -32,7 +32,8 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.aras.client.ui.compose.LocalGlassPalette
-import com.aras.client.ui.compose.glassPanel
+import com.aras.client.ui.compose.GlassMaterial
+import com.aras.client.ui.compose.appGlassPanel
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -96,9 +97,11 @@ fun AnchoredDropdown(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 560.dp + anchor.height)
-                        .glassPanel(
+                        .appGlassPanel(
                             palette = palette,
                             shape = shape,
+                            material = GlassMaterial.Dark,
+                            elevation = 14.dp,
                             fill = if (palette.isDark) Color(0xF5161D24) else Color(0xF7FFFFFF),
                             borderColor = if (palette.isDark) Color(0x52FFFFFF) else Color(0xE6FFFFFF),
                         )

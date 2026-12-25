@@ -1,7 +1,10 @@
 package com.aras.client.ui.server
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,17 +15,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +30,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -51,9 +49,23 @@ import com.aras.client.fmt.CarrierFmt
 import com.aras.client.ui.compose.CarrierPortField
 import com.aras.client.ui.compose.CollapsiblePreferenceGroupHeader
 import com.aras.client.ui.compose.FlagIcon
+import com.aras.client.ui.compose.FormActionButton
+import com.aras.client.ui.compose.FormActionStyle
+import com.aras.client.ui.compose.FormCheckboxRow
+import com.aras.client.ui.compose.FormDialogTextField
 import com.aras.client.ui.compose.FormDropdownField
+import com.aras.client.ui.compose.FormNoteText
+import com.aras.client.ui.compose.FormRadioIndicator
 import com.aras.client.ui.compose.FormTextField
 import com.aras.client.ui.compose.FormToggleField
+import com.aras.client.ui.compose.GlassMaterial
+import com.aras.client.ui.compose.LocalGlassPalette
+import com.aras.client.ui.compose.SquircleShape
+import com.aras.client.ui.compose.appDialogContainerColor
+import com.aras.client.ui.compose.appDialogModifier
+import com.aras.client.ui.compose.appDialogShape
+import com.aras.client.ui.compose.liquidGlass
+import com.aras.client.ui.compose.pressScale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -123,11 +135,12 @@ class ServerPsiphonActivity : BaseServerActivity() {
                 checked = uiState.aetherPsiphonBundledList,
                 onCheckedChange = { uiState.aetherPsiphonBundledList = it },
             )
-            OutlinedButton(
+            FormActionButton(
+                label = stringResource(R.string.aether_action_clear_psiphon),
                 onClick = {
                     if (AetherCoreManager.running() != null) {
                         context.toastError(R.string.aether_psiphon_clear_blocked)
-                        return@OutlinedButton
+                        return@FormActionButton
                     }
                     scope.launch {
                         val cleared = withContext(Dispatchers.IO) {
@@ -140,20 +153,17 @@ class ServerPsiphonActivity : BaseServerActivity() {
                         }
                     }
                 },
+                style = FormActionStyle.Outline,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            ) {
-                Text(stringResource(R.string.aether_action_clear_psiphon))
-            }
+            )
             CarrierPortField(
                 value = uiState.aetherListenPort,
                 onValueChange = { uiState.aetherListenPort = it },
                 pickAuto = { pickCarrierListenPort() },
             )
-            Text(
-                stringResource(R.string.server_lab_psiphon_note),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            FormNoteText(
+                text = stringResource(R.string.server_lab_psiphon_note),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             )
         }
     }
@@ -190,7 +200,7 @@ private fun PsiphonCdnSetsField(state: ServerUiState) {
         expanded = expanded,
         onExpandedChange = { expanded = it },
     )
-    Text(
+    FormNoteText(
         text = if (chosen.isEmpty()) {
             stringResource(R.string.aether_psiphon_cdn_sets_all)
         } else {
@@ -198,37 +208,20 @@ private fun PsiphonCdnSetsField(state: ServerUiState) {
                 .filter { it in chosen }
                 .joinToString(", ") { set -> labels.getOrElse(set.ordinal) { set.type } }
         },
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
     )
     if (expanded) {
-        Text(
+        FormNoteText(
             text = stringResource(R.string.aether_psiphon_cdn_sets_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 2.dp),
         )
         AetherPsiphonCdnSet.entries.forEach { set ->
             val selected = set in chosen
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .toggleable(
-                        value = selected,
-                        role = Role.Checkbox,
-                        onValueChange = { state.setPsiphonCdnSet(set, it) },
-                    )
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Checkbox(checked = selected, onCheckedChange = null)
-                Spacer(modifier = Modifier.width(12.dp))
-                Text(
-                    text = labels.getOrElse(set.ordinal) { set.type },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
+            FormCheckboxRow(
+                label = labels.getOrElse(set.ordinal) { set.type },
+                checked = selected,
+                onCheckedChange = { state.setPsiphonCdnSet(set, it) },
+            )
         }
     }
 }
@@ -251,6 +244,8 @@ private fun RegionPickerField(value: String, onPick: (String) -> Unit) {
         this.value = withContext(Dispatchers.IO) { AetherCoreManager.psiphonRegions(context) }
     }
 
+    val palette = LocalGlassPalette.current
+    val liquid = palette.isLiquid
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -259,16 +254,24 @@ private fun RegionPickerField(value: String, onPick: (String) -> Unit) {
         Text(
             stringResource(R.string.server_lab_carrier_region),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (liquid) palette.faint else MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(4.dp))
-        OutlinedCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { show = true }
-        ) {
+        if (liquid) {
+            val shape = remember { SquircleShape(18.dp) }
+            val interactionSource = remember { MutableInteractionSource() }
             Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pressScale(interactionSource, 0.985f)
+                    .liquidGlass(palette, GlassMaterial.Regular, shape, elevation = 2.dp)
+                    .clip(shape)
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = LocalIndication.current,
+                        role = Role.Button,
+                    ) { show = true }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (code != null) {
@@ -278,13 +281,40 @@ private fun RegionPickerField(value: String, onPick: (String) -> Unit) {
                 Text(
                     if (code != null) "$name ($code)" else automatic,
                     style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
                 Icon(
                     painter = painterResource(R.drawable.ic_expand_more_24dp),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = palette.faint,
                 )
+            }
+        } else {
+            OutlinedCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { show = true }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (code != null) {
+                        FlagIcon(iso = code, width = 26.dp, height = 18.dp)
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    Text(
+                        if (code != null) "$name ($code)" else automatic,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        painter = painterResource(R.drawable.ic_expand_more_24dp),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
@@ -343,12 +373,11 @@ private fun RegionPickerDialog(
         title = { Text(stringResource(R.string.server_lab_carrier_region)) },
         text = {
             Column {
-                OutlinedTextField(
+                FormDialogTextField(
                     value = query,
                     onValueChange = { query = it },
-                    label = { Text(stringResource(R.string.server_lab_carrier_region_search)) },
+                    label = stringResource(R.string.server_lab_carrier_region_search),
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(8.dp))
                 LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
@@ -379,11 +408,15 @@ private fun RegionPickerDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
+            FormActionButton(
+                label = stringResource(R.string.action_cancel),
+                onClick = onDismiss,
+                style = FormActionStyle.Text,
+            )
         },
-        containerColor = MaterialTheme.colorScheme.surface,
+        modifier = appDialogModifier(),
+        shape = appDialogShape(),
+        containerColor = appDialogContainerColor(),
     )
 }
 
@@ -394,15 +427,39 @@ private fun RegionRow(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    val palette = LocalGlassPalette.current
+    val liquid = palette.isLiquid
+    val shape = remember { SquircleShape(16.dp) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(
+                if (liquid) {
+                    Modifier
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                        .then(
+                            if (selected) {
+                                Modifier.liquidGlass(
+                                    palette = palette,
+                                    material = GlassMaterial.Soft,
+                                    shape = shape,
+                                    selected = true,
+                                    elevation = 1.dp,
+                                )
+                            } else Modifier
+                        )
+                        .clip(shape)
+                } else Modifier
+            )
             .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
-            .padding(vertical = 10.dp, horizontal = 4.dp),
+            .padding(
+                vertical = if (liquid) 9.dp else 10.dp,
+                horizontal = if (liquid) 10.dp else 4.dp,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = selected, onClick = null)
-        Spacer(Modifier.width(8.dp))
+        FormRadioIndicator(selected = selected)
+        Spacer(Modifier.width(if (liquid) 10.dp else 8.dp))
         if (code != null) {
             FlagIcon(iso = code, width = 24.dp, height = 18.dp)
             Spacer(Modifier.width(10.dp))
@@ -413,7 +470,7 @@ private fun RegionRow(
                 Text(
                     code,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (liquid) palette.faint else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

@@ -27,6 +27,7 @@ object SettingsChangeManager {
         AppConfig.PREF_SHOW_SMART_CONNECT,
         // Read when a ping batch starts; the running core keeps its config.
         AppConfig.PREF_PING_MODE,
+        AppConfig.PREF_PING_FAST_LOCATION,
     )
 
     /**

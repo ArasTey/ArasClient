@@ -1,12 +1,8 @@
 package com.aras.client.ui.server
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -16,6 +12,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.aras.client.R
 import com.aras.client.enums.EConfigType
+import com.aras.client.ui.compose.FormActionButton
+import com.aras.client.ui.compose.FormActionStyle
+import com.aras.client.ui.compose.FormNoteText
+import com.aras.client.ui.compose.FormNoteTone
+import com.aras.client.ui.compose.FormSectionHeader
 import com.aras.client.ui.compose.FormTextField
 import com.aras.client.util.MimicPackets
 
@@ -83,12 +84,7 @@ class ServerAmneziawgActivity : BaseServerActivity() {
             keyboardType = KeyboardType.Number
         )
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = stringResource(R.string.server_amnezia_section),
-                style = MaterialTheme.typography.titleSmall
-            )
-        }
+        FormSectionHeader(title = stringResource(R.string.server_amnezia_section))
         FormTextField(
             stringResource(R.string.server_awg_junk_packet_count),
             state.junkPacketCount,
@@ -166,24 +162,22 @@ private fun MimicPacketField(
             value = value,
             onValueChange = onValueChange,
         )
-        TextButton(
+        FormActionButton(
+            label = stringResource(R.string.server_awg_mimic_sip_preset),
             onClick = {
                 val next = (MimicPackets.specs(value) + MimicPackets.sipPreset())
                 onValueChange(MimicPackets.specs(next.joinToString("\n")).joinToString("\n"))
             },
-            modifier = Modifier.padding(horizontal = 16.dp),
-        ) {
-            Text(stringResource(R.string.server_awg_mimic_sip_preset))
-        }
+            style = FormActionStyle.Text,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
         if (problems.isNotEmpty()) {
-            Text(
+            FormNoteText(
                 text = stringResource(
                     R.string.server_awg_mimic_invalid,
                     problems.joinToString("\n"),
                 ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 16.dp),
+                tone = FormNoteTone.Error,
             )
         }
     }

@@ -775,6 +775,24 @@
     <string name="title_language">Language</string>
     <string name="title_ui_settings">UI settings</string>
     <string name="title_pref_app_theme">App theme</string>
+    <string name="theme_mode_normal">Normal</string>
+    <string name="theme_mode_glass">Glass</string>
+    <string name="theme_appearance_dark">Dark</string>
+    <string name="theme_appearance_light">Light</string>
+    <string name="theme_appearance_dark_dynamic">Dynamic Dark</string>
+    <string name="theme_appearance_light_dynamic">Dynamic Light</string>
+    <string name="theme_appearance_custom">Custom</string>
+    <string name="theme_glass_appearance">Glass appearance</string>
+    <string name="theme_normal_appearance">Normal appearance</string>
+    <string name="theme_dynamic_hint">Follows the system colours and wallpaper palette.</string>
+    <string name="theme_custom_primary">Primary colour</string>
+    <string name="theme_custom_background">Background colour</string>
+    <string name="theme_custom_reset">Reset</string>
+    <string name="theme_custom_hex">Hex colour</string>
+    <string name="theme_custom_hex_hint">HEX, e.g. #2BA9F5 or #FFF</string>
+    <string name="theme_custom_invalid">Enter a valid 3 or 6 digit HEX colour</string>
+    <string name="title_pref_ping_fast_location">Fetch location after fast ping</string>
+    <string name="summary_pref_ping_fast_location">When Pattng fast ping gets a response, automatically look up the exit country and IP using ArasClient\'s existing location service.</string>
 
     <string name="title_pref_use_hev_tunnel">Use Hev TUN</string>
     <string name="summary_pref_use_hev_tunnel">When enabled, TUN will use hev-socks5-tunnel; otherwise, it will use xray-core.</string>
@@ -965,6 +983,7 @@
         <item>Dark</item>
         <item>Light (dynamic)</item>
         <item>Light</item>
+        <item>Glass</item>
     </string-array>
 
     <string name="routing_preset_china_whitelist">China Whitelist</string>

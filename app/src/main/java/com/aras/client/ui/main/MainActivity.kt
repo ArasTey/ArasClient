@@ -73,6 +73,9 @@ import com.aras.client.ui.subscription.SubscriptionEditorResult
 import com.aras.client.ui.userasset.UserAssetActivity
 import com.aras.client.util.LogUtil
 import com.aras.client.util.Utils
+import com.aras.client.ui.compose.appDialogContainerColor
+import com.aras.client.ui.compose.appDialogModifier
+import com.aras.client.ui.compose.appDialogShape
 import androidx.core.content.FileProvider
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -217,6 +220,9 @@ class MainActivity : HelperBaseComponentActivity() {
             }
             AlertDialog(
                 onDismissRequest = dismissQuickSettingsInfo,
+                modifier = appDialogModifier(),
+                shape = appDialogShape(),
+                containerColor = appDialogContainerColor(),
                 title = { Text(stringResource(R.string.quick_settings_tiles_title)) },
                 text = { Text(stringResource(R.string.quick_settings_tiles_message)) },
                 confirmButton = {
@@ -289,7 +295,9 @@ class MainActivity : HelperBaseComponentActivity() {
                         androidx.compose.material3.Text(stringResource(R.string.action_ok))
                     }
                 },
-                containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface
+                modifier = appDialogModifier(),
+                shape = appDialogShape(),
+                containerColor = appDialogContainerColor()
             )
         }
     }

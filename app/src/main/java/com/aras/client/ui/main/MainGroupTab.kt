@@ -52,6 +52,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aras.client.dto.GroupMapItem
 import com.aras.client.dto.entities.ServersCache
 import com.aras.client.ui.compose.LocalGlassPalette
+import com.aras.client.ui.compose.GlassMaterial
+import com.aras.client.ui.compose.liquidGlass
 import com.aras.client.ui.compose.LocalTvMode
 import com.aras.client.ui.compose.tvFocusRing
 import kotlinx.coroutines.flow.StateFlow
@@ -104,7 +106,12 @@ fun GroupTabBar(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 4.dp)
+            .padding(
+                start = if (palette.isLiquid) 12.dp else 14.dp,
+                end = if (palette.isLiquid) 12.dp else 14.dp,
+                top = 4.dp,
+                bottom = 4.dp,
+            )
     ) {
         val railWidthPx = with(density) { maxWidth.toPx() }
         val barPaddingPx = with(density) { TabBarPadding.roundToPx() }
@@ -135,8 +142,13 @@ fun GroupTabBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(railHeight)
-                    .clip(RailShape)
-                    .background(palette.railFill)
+                    .then(
+                        if (palette.isLiquid) {
+                            Modifier.liquidGlass(palette, GlassMaterial.Regular, RailShape, elevation = 3.dp)
+                        } else {
+                            Modifier.clip(RailShape).background(palette.railFill)
+                        }
+                    )
                     .onGloballyPositioned { railLeftPx = it.boundsInWindow().left }
             ) {
                 val padPx = with(density) { TabBarPadding.toPx() }
@@ -164,8 +176,19 @@ fun GroupTabBar(
                         }
                         .width(with(density) { thumbWidth.toDp() })
                         .height(tabHeight)
-                        .clip(RailShape)
-                        .background(palette.railSelectedTop)
+                        .then(
+                            if (palette.isLiquid) {
+                                Modifier.liquidGlass(
+                                    palette,
+                                    GlassMaterial.Lens,
+                                    RailShape,
+                                    selected = true,
+                                    elevation = 1.dp,
+                                )
+                            } else {
+                                Modifier.clip(RailShape).background(palette.railSelectedTop)
+                            }
+                        )
                 )
                 CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
                     Row(

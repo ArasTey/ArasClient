@@ -52,10 +52,17 @@ import com.aras.client.handler.MmkvManager
 import com.aras.client.ui.compose.CardCornerRadius
 import com.aras.client.ui.compose.LocalGlassPalette
 import com.aras.client.ui.compose.LocalTvMode
-import com.aras.client.ui.compose.glassPanel
+import com.aras.client.ui.compose.GlassMaterial
+import com.aras.client.ui.compose.SquircleShape
+import com.aras.client.ui.compose.liquidCardRadius
+import com.aras.client.ui.compose.appCardShape
+import com.aras.client.ui.compose.appGlassPanel
 import com.aras.client.ui.compose.tvFocusRing
 import com.aras.client.util.JalaliDate
 import com.aras.client.util.Utils
+import com.aras.client.ui.compose.appDialogContainerColor
+import com.aras.client.ui.compose.appDialogModifier
+import com.aras.client.ui.compose.appDialogShape
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -151,19 +158,22 @@ fun SubscriptionInfoBar(
     // announcement still frames the panel, or the toggle that brings it back
     // would move the whole bar on every tap.
     val framed = hasAnnouncement || hasInfo
+    val palette = LocalGlassPalette.current
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 4.dp)
+            .padding(horizontal = if (palette.isLiquid) 12.dp else 14.dp, vertical = 4.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(
                     if (framed) {
-                        Modifier.glassPanel(
-                            palette = LocalGlassPalette.current,
-                            shape = RoundedCornerShape(16.dp)
+                        Modifier.appGlassPanel(
+                            palette = palette,
+                            shape = appCardShape(liquidCardRadius()),
+                            material = GlassMaterial.Regular,
+                            elevation = 3.dp
                         )
                     } else {
                         Modifier
@@ -190,7 +200,15 @@ fun SubscriptionInfoBar(
             }
             if (hasInfo) TrafficExpiryBar(current)
             if (bannerText != null || hasInfo) {
-                Spacer(Modifier.fillMaxWidth().height(1.dp).background(LocalGlassPalette.current.hairline))
+                Spacer(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(
+                            if (palette.isLiquid) palette.hairline.copy(alpha = 0.07f)
+                            else palette.hairline
+                        )
+                )
             }
             SubscriptionActions(
                 groupId = groupId,
@@ -263,9 +281,11 @@ private fun SubscriptionActions(
             .fillMaxWidth()
             .then(
                 if (compact) {
-                    Modifier.glassPanel(
+                    Modifier.appGlassPanel(
                         palette = palette,
-                        shape = RoundedCornerShape(CardCornerRadius),
+                        shape = appCardShape(liquidCardRadius()),
+                        material = GlassMaterial.Regular,
+                        elevation = 2.dp,
                         fill = if (palette.isDark) Color(0x1FCFE9F5) else Color(0xC9F7FCFF),
                         borderColor = if (palette.isDark) Color(0x3DCFE9F5) else Color(0xE0FFFFFF)
                     ).padding(horizontal = 4.dp, vertical = 1.dp)
@@ -336,6 +356,9 @@ private fun SubscriptionActions(
     if (deleteStage > 0) {
         AlertDialog(
             onDismissRequest = { deleteStage = 0 },
+            modifier = appDialogModifier(),
+            shape = appDialogShape(),
+            containerColor = appDialogContainerColor(),
             title = { Text(stringResource(if (deleteStage == 1) R.string.acc_delete else R.string.sub_bar_delete_final)) },
             text = { Text(stringResource(if (deleteStage == 1) R.string.confirm_delete_subscription_group else R.string.sub_bar_delete_warning)) },
             confirmButton = {
@@ -446,13 +469,24 @@ private fun SubBarAction(
 @Composable
 private fun AnnouncementBanner(text: String, creatorMessage: String?) {
     val palette = LocalGlassPalette.current
-    val shape = RoundedCornerShape(10.dp)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
+    val shape = RoundedCornerShape(if (palette.isLiquid) 13.dp else 10.dp)
+    // On the liquid-glass panel the title row sits in a quiet slate band of the
+    // same glass family (no accent tint, no outline), like the mockup; every
+    // other theme keeps its tinted announcement pill.
+    val chrome = if (palette.isLiquid) {
+        Modifier
+            .clip(shape)
+            .background(Color(0xE6212639))
+    } else {
+        Modifier
             .clip(shape)
             .background(palette.accent.copy(alpha = if (palette.isDark) 0.13f else 0.08f))
             .border(0.7.dp, palette.accent.copy(alpha = 0.20f), shape)
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(chrome)
             .padding(horizontal = 8.dp, vertical = 6.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

@@ -23,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -52,9 +51,10 @@ fun NeonConnectButton(
     val lit = Color(0xFF30E08A)
     val pending = palette.amber
     val active = isRunning || isConnecting
+    val liquid = palette.isLiquid
     val activeColor = if (isRunning) lit else pending
-    val idleFill = MaterialTheme.colorScheme.surfaceVariant
-    val idleEdge = MaterialTheme.colorScheme.outlineVariant
+    val idleFill = if (liquid) Color(0xFF363A4D) else MaterialTheme.colorScheme.surfaceVariant
+    val idleEdge = if (liquid) Color(0x38FFFFFF) else MaterialTheme.colorScheme.outlineVariant
     val activeFill = when {
         isRunning -> Color(0xFF0C2117)
         palette.isDark -> Color(0xFF2A2210)
@@ -94,7 +94,11 @@ fun NeonConnectButton(
             .clip(CircleShape)
             .background(if (active) activeFill else idleFill)
             .border(
-                width = if (active) 2.dp else 1.5.dp,
+                width = when {
+                    liquid -> if (active) 1.1.dp else 0.85.dp
+                    active -> 2.dp
+                    else -> 1.5.dp
+                },
                 color = if (active) activeColor else idleEdge,
                 shape = CircleShape,
             )
@@ -109,24 +113,25 @@ fun NeonConnectButton(
         contentAlignment = Alignment.Center,
     ) {
         if (active) {
-            // The sweep, clipped to the circle by the parent's shape. One bright arc
-            // trailing around, not a gradient across the whole circle: a symmetric
-            // sweepGradient would read as two lobes spinning, which is busier than
-            // what was chosen.
+            // One solid rotating arc inside the rim. A flat stroke keeps the
+            // progress cue crisp and avoids any gradient wash in the glass UI.
             Canvas(
                 Modifier
                     .fillMaxSize()
                     .rotate(sweepDegrees.value)
             ) {
-                drawCircle(
-                    brush = Brush.sweepGradient(
-                        colorStops = arrayOf(
-                            0f to Color.Transparent,
-                            0.84f to Color.Transparent,
-                            0.93f to activeColor.copy(alpha = if (palette.isDark) 0.34f else 0.42f),
-                            1f to activeColor.copy(alpha = if (palette.isDark) 0.34f else 0.42f),
-                        )
-                    )
+                val inset = 3.dp.toPx()
+                drawArc(
+                    color = activeColor.copy(alpha = if (palette.isDark) 0.42f else 0.5f),
+                    startAngle = -20f,
+                    sweepAngle = 96f,
+                    useCenter = false,
+                    topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
+                    size = androidx.compose.ui.geometry.Size(size.width - inset * 2f, size.height - inset * 2f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(
+                        width = 2.5.dp.toPx(),
+                        cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                    ),
                 )
             }
         }

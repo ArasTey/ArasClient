@@ -40,6 +40,9 @@ import com.aras.client.ui.compose.NavigationBarsSpacer
 import com.aras.client.ui.compose.SettingsMenuItem
 import com.aras.client.ui.compose.VersionInfoBlock
 import com.aras.client.util.Utils
+import com.aras.client.ui.compose.appDialogContainerColor
+import com.aras.client.ui.compose.appDialogModifier
+import com.aras.client.ui.compose.appDialogShape
 
 class AboutActivity : BaseComponentActivity() {
 
@@ -137,8 +140,9 @@ fun AboutScreen(
                     Text(stringResource(R.string.action_ok))
                 }
             },
-            containerColor = MaterialTheme.colorScheme.surface,
-            modifier = Modifier.padding(bottom = 60.dp)
+            modifier = appDialogModifier().padding(bottom = 60.dp),
+            shape = appDialogShape(),
+            containerColor = appDialogContainerColor(),
         )
     }
 }

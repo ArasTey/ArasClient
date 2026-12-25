@@ -56,6 +56,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aras.client.R
 import com.aras.client.ui.compose.LocalGlassPalette
+import com.aras.client.ui.compose.GlassMaterial
+import com.aras.client.ui.compose.SquircleShape
+import com.aras.client.ui.compose.liquidGlass
 
 /**
  * Compact glyph-only top bar, matching the approved mockup: the menu sits alone
@@ -121,11 +124,27 @@ fun MainTopBar(
     val ink = MaterialTheme.colorScheme.onSurface
     val isTv = LocalTvMode.current
 
+    val liquid = palette.isLiquid
     Column(
         Modifier
             .fillMaxWidth()
             .statusBarsPadding()
+            .then(
+                if (liquid) Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 6.dp)
+                else Modifier
+            )
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (liquid) {
+                        Modifier
+                            .liquidGlass(palette, GlassMaterial.Regular, SquircleShape(25.dp), elevation = 4.dp)
+                            .padding(horizontal = 6.dp)
+                    } else Modifier
+                )
+        ) {
         if (showSearch) {
             Row(
                 modifier = Modifier
@@ -201,10 +220,12 @@ fun MainTopBar(
             LinearProgressIndicator(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = if (liquid) 12.dp else 0.dp)
                     .height(2.dp),
                 color = palette.accent,
                 trackColor = Color.Transparent
             )
+        }
         }
     }
 }
@@ -283,9 +304,16 @@ private fun TopBarSearchField(
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         modifier = modifier
             .height(38.dp)
-            .clip(shape)
-            .background(palette.glassTop)
-            .border(0.8.dp, palette.glassBorder, shape)
+            .then(
+                if (palette.isLiquid) {
+                    Modifier.liquidGlass(palette, GlassMaterial.Clear, shape, elevation = 0.dp)
+                } else {
+                    Modifier
+                        .clip(shape)
+                        .background(palette.glassTop)
+                        .border(0.8.dp, palette.glassBorder, shape)
+                }
+            )
             .focusRequester(focusRequester)
             .padding(horizontal = 14.dp),
         decorationBox = { innerTextField ->

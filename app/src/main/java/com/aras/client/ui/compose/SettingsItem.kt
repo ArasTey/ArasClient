@@ -1,6 +1,7 @@
 package com.aras.client.ui.compose
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.draw.clip
@@ -35,13 +36,14 @@ import com.aras.client.R
 
 @Composable
 fun PreferenceGroupHeader(title: String, modifier: Modifier = Modifier) {
+    val palette = LocalGlassPalette.current
     Text(
         text = title,
         style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.secondary,
+        color = if (palette.isLiquid) palette.accent else MaterialTheme.colorScheme.secondary,
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)
+            .padding(start = if (palette.isLiquid) 20.dp else 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)
     )
 }
 
@@ -52,23 +54,43 @@ fun CollapsiblePreferenceGroupHeader(
     onExpandedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalGlassPalette.current
+    val liquid = palette.isLiquid
+    val rowShape = remember { RoundedCornerShape(16.dp) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val headerColor = if (liquid) palette.accent else MaterialTheme.colorScheme.secondary
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable { onExpandedChange(!expanded) }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(
+                horizontal = if (liquid) 12.dp else 0.dp,
+                vertical = if (liquid) 3.dp else 0.dp,
+            )
+            .then(
+                if (liquid) {
+                    Modifier
+                        .pressScale(interactionSource, 0.99f)
+                        .liquidGlass(palette, GlassMaterial.Soft, rowShape, elevation = 1.dp)
+                        .clickable(interactionSource = interactionSource, onClick = { onExpandedChange(!expanded) })
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                } else {
+                    Modifier
+                        .clickable { onExpandedChange(!expanded) }
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                }
+            ),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.secondary,
+            color = headerColor,
             modifier = Modifier.weight(1f)
         )
         Icon(
             painter = painterResource(R.drawable.ic_expand_more_24dp),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.secondary,
+            tint = headerColor,
             modifier = Modifier
                 .size(24.dp)
                 .rotate(if (expanded) 180f else 0f)
@@ -91,18 +113,42 @@ private fun SettingsItemRow(
     val descriptionColor = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant
     else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 4.dp)
-            .tvFocusRing(RoundedCornerShape(14.dp), width = 2.dp)
+    val palette = LocalGlassPalette.current
+    val liquid = palette.isLiquid
+    val rowShape = remember { SquircleShape(18.dp) }
+    val interactionSource = remember { MutableInteractionSource() }
+
+    val base = modifier
+        .fillMaxWidth()
+        .padding(horizontal = if (liquid) 12.dp else 8.dp, vertical = 4.dp)
+        .tvFocusRing(if (liquid) rowShape else RoundedCornerShape(14.dp), width = 2.dp)
+    val surface = if (liquid) {
+        base
+            .pressScale(interactionSource, 0.985f)
+            .liquidGlass(palette, GlassMaterial.Regular, rowShape, elevation = 2.dp)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        interactionSource = interactionSource,
+                        enabled = enabled,
+                        onClick = onClick,
+                    )
+                } else Modifier
+            )
+            .padding(horizontal = 14.dp, vertical = 14.dp)
+    } else {
+        base
             .clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .then(
                 if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick)
                 else Modifier
             )
-            .padding(horizontal = 12.dp, vertical = 14.dp),
+            .padding(horizontal = 12.dp, vertical = 14.dp)
+    }
+
+    Row(
+        modifier = surface,
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {

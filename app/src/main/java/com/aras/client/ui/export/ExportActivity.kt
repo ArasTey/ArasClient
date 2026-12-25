@@ -57,6 +57,11 @@ import com.aras.client.R
 import com.aras.client.extension.withLatinDigits
 import com.aras.client.ui.base.BaseComponentActivity
 import com.aras.client.ui.compose.AppTopBar
+import com.aras.client.ui.compose.GlassMaterial
+import com.aras.client.ui.compose.LocalGlassPalette
+import com.aras.client.ui.compose.appCardShape
+import com.aras.client.ui.compose.appGlassPanel
+import com.aras.client.ui.compose.appScreenContainerColor
 import com.aras.client.ui.compose.NavigationBarsSpacer
 
 class ExportActivity : BaseComponentActivity() {
@@ -118,7 +123,7 @@ fun ExportScreen(
 ) {
     Scaffold(
         contentWindowInsets = WindowInsets(0),
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = appScreenContainerColor(),
         topBar = {
             AppTopBar(
                 title = stringResource(R.string.title_export),
@@ -244,8 +249,14 @@ private fun TypeSelector(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .appGlassPanel(
+                shape = appCardShape(14.dp),
+                material = GlassMaterial.Soft,
+                elevation = 1.dp,
+                fill = MaterialTheme.colorScheme.surfaceContainerHigh,
+                borderColor = Color.Transparent,
+                borderWidth = 0.dp,
+            )
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -288,8 +299,12 @@ private fun PasswordFields(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .appGlassPanel(
+                shape = appCardShape(14.dp),
+                material = GlassMaterial.Regular,
+                elevation = 2.dp,
+                fill = MaterialTheme.colorScheme.surfaceContainerLow,
+            )
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -336,8 +351,12 @@ private fun ShareExtrasCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .appGlassPanel(
+                shape = appCardShape(14.dp),
+                material = GlassMaterial.Regular,
+                elevation = 2.dp,
+                fill = MaterialTheme.colorScheme.surfaceContainerLow,
+            )
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -390,8 +409,12 @@ private fun ExportGroupCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .appGlassPanel(
+                shape = appCardShape(14.dp),
+                material = GlassMaterial.Regular,
+                elevation = 2.dp,
+                fill = MaterialTheme.colorScheme.surfaceContainerLow,
+            )
             .animateContentSize(animationSpec = tween(200))
     ) {
         Row(
@@ -491,10 +514,11 @@ private fun ExportBottomBar(
     selectedCount: Int,
     onExport: () -> Unit,
 ) {
+    val palette = LocalGlassPalette.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(if (palette.isLiquid) Color.Transparent else MaterialTheme.colorScheme.surface)
             .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
         Button(

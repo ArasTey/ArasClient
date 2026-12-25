@@ -13,11 +13,9 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,9 +46,11 @@ import com.aras.client.handler.MmkvManager
 import com.aras.client.ui.base.BaseComponentActivity
 import com.aras.client.ui.compose.AppTopBar
 import com.aras.client.ui.compose.DeleteConfirmDialog
+import com.aras.client.ui.compose.FormActionButton
 import com.aras.client.ui.compose.FormDropdownField
 import com.aras.client.ui.compose.FormTextField
 import com.aras.client.ui.compose.GlassBackground
+import com.aras.client.ui.compose.LocalGlassPalette
 import com.aras.client.ui.compose.NavigationBarsSpacer
 import com.aras.client.ui.compose.SettingsSwitchItem
 import com.aras.client.ui.compose.verticalScrollbar
@@ -367,18 +367,19 @@ abstract class BaseServerActivity : BaseComponentActivity() {
                     state.pinnedCA256,
                     { state.pinnedCA256 = it }
                 )
-                Button(
+                FormActionButton(
+                    label = stringResource(R.string.pinned_ca256_action_fetch),
                     onClick = {
                         if (state.address.isBlank()) {
                             context.toast(R.string.server_lab_address)
-                            return@Button
+                            return@FormActionButton
                         }
                         if (
                             state.configType != EConfigType.HYSTERIA2 &&
                             (state.port.toIntOrNull() ?: 0) <= 0
                         ) {
                             context.toast(R.string.server_lab_port)
-                            return@Button
+                            return@FormActionButton
                         }
                         val temp = buildProfileItem()
                         scope.launch {
@@ -399,10 +400,9 @@ abstract class BaseServerActivity : BaseComponentActivity() {
                         }
                     },
                     enabled = !state.isFetchingCert,
+                    loading = state.isFetchingCert,
                     modifier = Modifier.padding(start = 16.dp)
-                ) {
-                    Text(stringResource(R.string.pinned_ca256_action_fetch))
-                }
+                )
             } else if (state.streamSecurity == REALITY) {
                 FormTextField(
                     stringResource(R.string.server_lab_public_key),
@@ -593,7 +593,11 @@ abstract class BaseServerActivity : BaseComponentActivity() {
         var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
         val scrollState = rememberScrollState()
         Box(modifier = Modifier.fillMaxSize()) {
-            GlassBackground(Modifier.matchParentSize())
+            // The Glass theme paints its own ambient wallpaper behind every
+            // screen in AppTheme, so only the other themes draw the old backdrop.
+            if (!LocalGlassPalette.current.isLiquid) {
+                GlassBackground(Modifier.matchParentSize())
+            }
             Scaffold(
                 containerColor = Color.Transparent,
                 contentWindowInsets = WindowInsets(0),

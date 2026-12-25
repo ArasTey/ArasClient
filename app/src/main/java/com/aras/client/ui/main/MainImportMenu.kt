@@ -31,7 +31,9 @@ import com.aras.client.ui.compose.GlassPalette
 import com.aras.client.ui.compose.LocalGlassPalette
 import com.aras.client.ui.compose.LocalTvMode
 import com.aras.client.ui.compose.rememberIsTelevision
-import com.aras.client.ui.compose.glassPanel
+import com.aras.client.ui.compose.GlassMaterial
+import com.aras.client.ui.compose.SquircleShape
+import com.aras.client.ui.compose.appGlassPanel
 
 private enum class ImportMenuAction(
     @StringRes val labelRes: Int,
@@ -137,9 +139,11 @@ fun ImportMenuContent(onAction: (MainAction) -> Unit) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .glassPanel(
+                    .appGlassPanel(
                         palette = palette,
-                        shape = RoundedCornerShape(24.dp),
+                        shape = if (palette.isLiquid) SquircleShape(24.dp) else RoundedCornerShape(24.dp),
+                        material = GlassMaterial.Dark,
+                        elevation = 18.dp,
                         fill = if (palette.isDark) Color(0xF7161D24) else Color(0xF8FFFFFF),
                         borderColor = if (palette.isDark) Color(0x52FFFFFF) else Color(0xE6FFFFFF)
                     )
@@ -242,9 +246,11 @@ fun ShareMethodDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .glassPanel(
+                .appGlassPanel(
                     palette = palette,
-                    shape = RoundedCornerShape(24.dp),
+                    shape = if (palette.isLiquid) SquircleShape(24.dp) else RoundedCornerShape(24.dp),
+                    material = GlassMaterial.Dark,
+                    elevation = 18.dp,
                     fill = if (palette.isDark) Color(0xF7161D24) else Color(0xF8FFFFFF),
                     borderColor = if (palette.isDark) Color(0x52FFFFFF) else Color(0xE6FFFFFF)
                 )

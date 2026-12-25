@@ -58,6 +58,8 @@ object AppConfig {
     const val PREF_LANGUAGE = "pref_language"
     const val PREF_APP_LOCALE_MIGRATED = "pref_app_locale_migrated"
     const val PREF_APP_THEME = "pref_app_theme"
+    const val PREF_THEME_CUSTOM_PRIMARY = "pref_theme_custom_primary"
+    const val PREF_THEME_CUSTOM_BACKGROUND = "pref_theme_custom_background"
     const val PREF_IPV6_ENABLED = "pref_ipv6_enabled"
 
     /**
@@ -135,6 +137,7 @@ object AppConfig {
     const val FREE_SUB_URL = "https://raw.githubusercontent.com/ArasTey/ArasClient/main/free/free_sub.txt"
     const val PREF_REAL_PING_CONCURRENCY = "pref_real_ping_concurrency"
     const val PREF_PING_MODE = "pref_ping_mode"
+    const val PREF_PING_FAST_LOCATION = "pref_ping_fast_location"
 
     /** Cache keys. */
     const val CACHE_SUBSCRIPTION_ID = "cache_subscription_id"

@@ -57,6 +57,9 @@ import com.aras.client.ui.compose.NavigationBarsBottomPadding
 import com.aras.client.ui.compose.verticalScrollbar
 import com.aras.client.util.QRCodeDecoder
 import com.aras.client.util.Utils
+import com.aras.client.ui.compose.appDialogContainerColor
+import com.aras.client.ui.compose.appDialogModifier
+import com.aras.client.ui.compose.appDialogShape
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -318,6 +321,9 @@ fun SubSettingScreen(
 
         AlertDialog(
             onDismissRequest = { showUpdateDialog = false },
+            modifier = appDialogModifier(),
+            shape = appDialogShape(),
+            containerColor = appDialogContainerColor(),
             text = {
                 Column {
                     SettingsSwitchItem(

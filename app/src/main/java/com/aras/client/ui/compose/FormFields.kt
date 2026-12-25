@@ -1,8 +1,12 @@
 package com.aras.client.ui.compose
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,6 +61,15 @@ fun FormTextField(
     maxLines: Int = 5,
 ) {
     val palette = LocalGlassPalette.current
+    val liquid = palette.isLiquid
+    val shape = remember { SquircleShape(18.dp) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    val focusProgress by animateFloatAsState(
+        targetValue = if (focused) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.74f, stiffness = 420f),
+        label = "fieldFocus",
+    )
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -70,20 +83,38 @@ fun FormTextField(
             singleLine = false,
             maxLines = maxLines,
             enabled = enabled,
+            interactionSource = interactionSource,
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = Color.Transparent,
                 unfocusedContainerColor = Color.Transparent,
                 disabledContainerColor = Color.Transparent,
                 errorContainerColor = Color.Transparent,
-                focusedBorderColor = palette.accent,
-                cursorColor = MaterialTheme.colorScheme.secondary,
+                focusedBorderColor = if (liquid) Color.Transparent else palette.accent,
+                unfocusedBorderColor = if (liquid) Color.Transparent else MaterialTheme.colorScheme.outline,
+                disabledBorderColor = if (liquid) Color.Transparent else MaterialTheme.colorScheme.outlineVariant,
+                errorBorderColor = if (liquid) palette.danger else MaterialTheme.colorScheme.error,
+                cursorColor = if (liquid) palette.accent else MaterialTheme.colorScheme.secondary,
                 selectionColors = TextSelectionColors(
-                    handleColor = MaterialTheme.colorScheme.secondary,
-                    backgroundColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f)
+                    handleColor = if (liquid) palette.accent else MaterialTheme.colorScheme.secondary,
+                    backgroundColor = (if (liquid) palette.accent else MaterialTheme.colorScheme.secondary)
+                        .copy(alpha = if (liquid) 0.32f else 0.4f)
                 )
             ),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (liquid) {
+                        Modifier.liquidGlass(
+                            palette = palette,
+                            material = GlassMaterial.Regular,
+                            shape = shape,
+                            selected = focused,
+                            selection = focusProgress,
+                            elevation = 2.dp + 1.dp * focusProgress,
+                        )
+                    } else Modifier
+                )
         )
     }
 }
@@ -121,6 +152,10 @@ fun FormDropdownField(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
     ) {
+        val liquid = palette.isLiquid
+        val fieldShape = remember { SquircleShape(18.dp) }
+        val interactionSource = remember { MutableInteractionSource() }
+        val focused by interactionSource.collectIsFocusedAsState()
         OutlinedTextField(
             value = value,
             onValueChange = { if (editable) onValueChange(it) },
@@ -130,16 +165,21 @@ fun FormDropdownField(
             placeholder = { if (placeholder != null) Text(placeholder) },
             supportingText = supportingText?.let { { Text(it) } },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            interactionSource = interactionSource,
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = Color.Transparent,
                 unfocusedContainerColor = Color.Transparent,
                 disabledContainerColor = Color.Transparent,
                 errorContainerColor = Color.Transparent,
-                focusedBorderColor = palette.accent,
-                cursorColor = MaterialTheme.colorScheme.secondary,
+                focusedBorderColor = if (liquid) Color.Transparent else palette.accent,
+                unfocusedBorderColor = if (liquid) Color.Transparent else MaterialTheme.colorScheme.outline,
+                disabledBorderColor = if (liquid) Color.Transparent else MaterialTheme.colorScheme.outlineVariant,
+                errorBorderColor = if (liquid) palette.danger else MaterialTheme.colorScheme.error,
+                cursorColor = if (liquid) palette.accent else MaterialTheme.colorScheme.secondary,
                 selectionColors = TextSelectionColors(
-                    handleColor = MaterialTheme.colorScheme.secondary,
-                    backgroundColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f)
+                    handleColor = if (liquid) palette.accent else MaterialTheme.colorScheme.secondary,
+                    backgroundColor = (if (liquid) palette.accent else MaterialTheme.colorScheme.secondary)
+                        .copy(alpha = if (liquid) 0.32f else 0.4f)
                 )
             ),
             modifier = Modifier
@@ -148,6 +188,17 @@ fun FormDropdownField(
                     else ExposedDropdownMenuAnchorType.PrimaryNotEditable
                 )
                 .fillMaxWidth()
+                .then(
+                    if (liquid) {
+                        Modifier.liquidGlass(
+                            palette = palette,
+                            material = GlassMaterial.Regular,
+                            shape = fieldShape,
+                            selected = expanded || focused,
+                            elevation = 2.dp,
+                        )
+                    } else Modifier
+                )
                 .onFocusChanged { focusState ->
                     if (!editable && focusState.isFocused) {
                         keyboardController?.hide()
@@ -157,9 +208,15 @@ fun FormDropdownField(
         ExposedDropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            modifier = Modifier.verticalScrollbar(menuScrollState),
+            modifier = Modifier
+                .verticalScrollbar(menuScrollState)
+                .then(
+                    if (liquid) Modifier.liquidGlass(palette, GlassMaterial.Dark, SquircleShape(18.dp))
+                    else Modifier
+                ),
             scrollState = menuScrollState,
-            containerColor = MaterialTheme.colorScheme.surface
+            shape = if (liquid) SquircleShape(18.dp) else RoundedCornerShape(4.dp),
+            containerColor = if (liquid) Color.Transparent else MaterialTheme.colorScheme.surface
         ) {
             // A first entry, by its name, whose pick blanks the field, as the
             // default of a preset field does.
@@ -197,10 +254,15 @@ fun FormToggleField(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
+    val palette = LocalGlassPalette.current
+    val liquid = palette.isLiquid
+    val shape = remember { SquircleShape(18.dp) }
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .then(if (liquid) Modifier.liquidGlass(palette, GlassMaterial.Regular, shape, elevation = 2.dp) else Modifier)
+            .padding(horizontal = if (liquid) 14.dp else 0.dp, vertical = if (liquid) 8.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, modifier = Modifier.weight(1f))
@@ -276,21 +338,44 @@ private fun PortModeChip(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalGlassPalette.current
+    val liquid = palette.isLiquid
     val shape = RoundedCornerShape(12.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+    val selection by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.74f, stiffness = 420f),
+        label = "portModeSelection",
+    )
     Box(
         modifier = modifier
-            .clip(shape)
-            .background(
-                if (selected) palette.accent.copy(alpha = if (palette.isDark) 0.20f else 0.14f)
-                else palette.glassTop.copy(alpha = if (palette.isDark) 0.10f else 0.38f),
-                shape,
+            .then(
+                if (liquid) {
+                    Modifier
+                        .pressScale(interactionSource, 0.97f)
+                        .liquidGlass(
+                            palette,
+                            GlassMaterial.Regular,
+                            shape,
+                            selected = selected,
+                            selection = selection,
+                            elevation = 1.dp + 1.dp * selection,
+                        )
+                } else {
+                    Modifier
+                        .clip(shape)
+                        .background(
+                            if (selected) palette.accent.copy(alpha = if (palette.isDark) 0.20f else 0.14f)
+                            else palette.glassTop.copy(alpha = if (palette.isDark) 0.10f else 0.38f),
+                            shape,
+                        )
+                        .border(
+                            width = 0.8.dp,
+                            color = if (selected) palette.accent.copy(alpha = 0.65f) else palette.hairline,
+                            shape = shape,
+                        )
+                }
             )
-            .border(
-                width = 0.8.dp,
-                color = if (selected) palette.accent.copy(alpha = 0.65f) else palette.hairline,
-                shape = shape,
-            )
-            .clickable(onClick = onClick)
+            .clickable(interactionSource = interactionSource, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {

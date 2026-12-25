@@ -4,8 +4,8 @@ import android.os.Bundle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,7 +25,14 @@ import com.aras.client.enums.EConfigType
 import com.aras.client.extension.toastError
 import com.aras.client.fmt.Ikev2Fmt
 import com.aras.client.helper.FileChooserHelper
+import com.aras.client.ui.compose.FormActionButton
+import com.aras.client.ui.compose.FormActionStyle
+import com.aras.client.ui.compose.FormNoteText
 import com.aras.client.ui.compose.FormTextField
+import com.aras.client.ui.compose.GlassMaterial
+import com.aras.client.ui.compose.LocalGlassPalette
+import com.aras.client.ui.compose.SquircleShape
+import com.aras.client.ui.compose.liquidGlass
 import com.aras.client.util.LogUtil
 import java.security.cert.X509Certificate
 
@@ -93,49 +100,75 @@ class ServerIkev2Activity : BaseServerActivity() {
                 uiState.ikev2RemoteId,
                 { uiState.ikev2RemoteId = it }
             )
-            Column(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    stringResource(R.string.server_lab_ikev2_ca),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    caSubject.ifBlank { stringResource(R.string.server_lab_ikev2_ca_none) },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = {
-                        caFileChooser.launch("*/*") { uri ->
-                            val cert = uri?.let { IkeV2Manager.readCaCertificate(this@ServerIkev2Activity, it) }
-                            if (cert == null) {
-                                toastError(R.string.toast_ikev2_ca_invalid)
-                            } else {
-                                uiState.ikev2CaCert = cert.second
-                                caSubject = caDisplayName(cert.second)
-                            }
-                        }
-                    }) {
-                        Text(stringResource(R.string.server_lab_ikev2_ca_choose))
-                    }
-                    if (uiState.ikev2CaCert.isNotBlank()) {
-                        Button(onClick = {
-                            uiState.ikev2CaCert = ""
-                            caSubject = ""
-                        }) {
-                            Text(stringResource(R.string.server_lab_ikev2_ca_clear))
-                        }
+            val palette = LocalGlassPalette.current
+            val liquid = palette.isLiquid
+            val chooseCa: () -> Unit = {
+                caFileChooser.launch("*/*") { uri ->
+                    val cert = uri?.let { IkeV2Manager.readCaCertificate(this@ServerIkev2Activity, it) }
+                    if (cert == null) {
+                        toastError(R.string.toast_ikev2_ca_invalid)
+                    } else {
+                        uiState.ikev2CaCert = cert.second
+                        caSubject = caDisplayName(cert.second)
                     }
                 }
             }
-            Text(
-                stringResource(R.string.server_lab_ikev2_note),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            val clearCa: () -> Unit = {
+                uiState.ikev2CaCert = ""
+                caSubject = ""
+            }
+            val caContent: @Composable () -> Unit = {
+                Text(
+                    stringResource(R.string.server_lab_ikev2_ca),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (liquid) palette.faint else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    caSubject.ifBlank { stringResource(R.string.server_lab_ikev2_ca_none) },
+                    style = if (liquid) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FormActionButton(
+                        label = stringResource(R.string.server_lab_ikev2_ca_choose),
+                        onClick = chooseCa,
+                    )
+                    if (uiState.ikev2CaCert.isNotBlank()) {
+                        FormActionButton(
+                            label = stringResource(R.string.server_lab_ikev2_ca_clear),
+                            onClick = clearCa,
+                            style = if (liquid) FormActionStyle.Outline else FormActionStyle.Primary,
+                        )
+                    }
+                }
+            }
+            if (liquid) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                        .liquidGlass(
+                            palette = palette,
+                            material = GlassMaterial.Regular,
+                            shape = SquircleShape(20.dp),
+                            elevation = 2.dp,
+                        )
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    caContent()
+                }
+            } else {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    caContent()
+                }
+            }
+            FormNoteText(
+                text = stringResource(R.string.server_lab_ikev2_note),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             )
         }
     }

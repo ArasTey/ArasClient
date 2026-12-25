@@ -4,22 +4,30 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.Checkbox
@@ -76,6 +84,22 @@ fun AppTopBar(
     actions: @Composable RowScope.() -> Unit = {},
     titleContent: (@Composable () -> Unit)? = null
 ) {
+    if (LocalGlassPalette.current.isLiquid) {
+        LiquidAppTopBar(
+            title = title,
+            onBackClick = onBackClick,
+            isLoading = isLoading,
+            isSearchActive = isSearchActive,
+            searchQuery = searchQuery,
+            onSearchQueryChange = onSearchQueryChange,
+            onSearchClose = onSearchClose,
+            searchPlaceholder = searchPlaceholder,
+            navigationIcon = navigationIcon,
+            actions = actions,
+            titleContent = titleContent,
+        )
+        return
+    }
     Column {
         TopAppBar(
             title = {
@@ -120,6 +144,102 @@ fun AppTopBar(
             exit = shrinkVertically()
         ) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.secondary)
+        }
+    }
+}
+
+/**
+ * The Glass theme's top bar: one floating frosted capsule that holds the back
+ * button, the title or search field and the action cluster. Shared by every
+ * secondary screen, so the whole app gets the same header from one place.
+ */
+@Composable
+private fun LiquidAppTopBar(
+    title: String,
+    onBackClick: () -> Unit,
+    isLoading: Boolean,
+    isSearchActive: Boolean,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    onSearchClose: () -> Unit,
+    searchPlaceholder: String?,
+    navigationIcon: @Composable (() -> Unit)?,
+    actions: @Composable RowScope.() -> Unit,
+    titleContent: (@Composable () -> Unit)?,
+) {
+    val palette = LocalGlassPalette.current
+    val barShape = remember { SquircleShape(22.dp) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 54.dp)
+                .liquidGlass(palette, GlassMaterial.Regular, barShape, elevation = 4.dp)
+                .padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                if (navigationIcon != null) {
+                    navigationIcon()
+                } else {
+                    IconButton(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .tvFocusRing(CircleShape),
+                        onClick = if (isSearchActive) onSearchClose else onBackClick,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_arrow_back_24dp),
+                            contentDescription = stringResource(R.string.acc_back),
+                            tint = palette.accent,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.width(2.dp))
+            Box(modifier = Modifier.weight(1f)) {
+                CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                    if (isSearchActive) {
+                        SearchInputField(
+                            query = searchQuery,
+                            onQueryChange = onSearchQueryChange,
+                            placeholder = searchPlaceholder,
+                        )
+                    } else if (titleContent != null) {
+                        titleContent()
+                    } else {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    actions()
+                }
+            }
+        }
+        if (isLoading) {
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp, vertical = 4.dp)
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(99.dp)),
+                color = palette.accent,
+                trackColor = palette.hairline,
+            )
         }
     }
 }
@@ -176,11 +296,23 @@ fun AppListItem(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val palette = LocalGlassPalette.current
+    val liquid = palette.isLiquid
+    val itemShape = remember { SquircleShape(16.dp) }
+    val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .tvFocusRing(RoundedCornerShape(12.dp), width = 2.dp)
-            .clickable { onCheckedChange(!checked) }
+            .then(
+                if (liquid) {
+                    Modifier
+                        .padding(horizontal = 12.dp, vertical = 3.dp)
+                        .pressScale(interactionSource, 0.985f)
+                        .liquidGlass(palette, GlassMaterial.Regular, itemShape, elevation = 1.dp)
+                } else Modifier
+            )
+            .tvFocusRing(if (liquid) itemShape else RoundedCornerShape(12.dp), width = 2.dp)
+            .clickable(interactionSource = interactionSource) { onCheckedChange(!checked) }
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -236,7 +368,12 @@ fun ItemDivider() {
 
 @Composable
 fun AppDivider(modifier: Modifier = Modifier) {
-    val color = if (LocalDarkTheme.current) dividerColorDark else dividerColorLight
+    val palette = LocalGlassPalette.current
+    val color = when {
+        palette.isLiquid -> palette.hairline
+        LocalDarkTheme.current -> dividerColorDark
+        else -> dividerColorLight
+    }
     HorizontalDivider(modifier = modifier.fillMaxWidth(), thickness = 1.dp, color = color)
 }
 
@@ -289,6 +426,18 @@ fun ReorderableListItem(
     dragEnabled: Boolean = true,
     content: @Composable RowScope.() -> Unit
 ) {
+    // The Glass theme's cards carry their own squircle clip and soft drop
+    // shadow; a Surface around them would clip both at the item bounds.
+    if (LocalGlassPalette.current.isLiquid) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(with(scope) { reorderableDragHandle(dragEnabled) }),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content
+        )
+        return
+    }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -309,6 +458,16 @@ fun ReorderableGridItem(
     scope: ReorderableCollectionItemScope,
     content: @Composable () -> Unit
 ) {
+    if (LocalGlassPalette.current.isLiquid) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(with(scope) { reorderableDragHandle() })
+        ) {
+            content()
+        }
+        return
+    }
     Surface(
         modifier = Modifier
             .fillMaxWidth()

@@ -10,6 +10,7 @@ import com.aras.client.handler.AppLocaleManager
 import com.aras.client.handler.MmkvManager
 import com.aras.client.util.LogUtil
 import com.aras.client.handler.SettingsManager
+import com.aras.client.ui.compose.LegacyDynamicColors
 import com.aras.client.ui.compose.ThemeManager
 
 class AngApplication : Application() {
@@ -52,5 +53,8 @@ class AngApplication : Application() {
 
         // Initialize theme state from MMKV
         ThemeManager.refresh()
+
+        // Dynamic colours below Android 12 are derived from the wallpaper
+        LegacyDynamicColors.start(this)
     }
 }

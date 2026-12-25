@@ -58,13 +58,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aras.client.R
 import com.aras.client.ui.compose.CardCornerRadius
+import com.aras.client.ui.compose.GlassMaterial
+import com.aras.client.ui.compose.liquidCardRadius
 import com.aras.client.ui.compose.GlassPalette
 import com.aras.client.ui.compose.LocalGlassPalette
 import com.aras.client.ui.compose.LocalTvMode
 import com.aras.client.ui.compose.NeonConnectButton
 import com.aras.client.ui.compose.formatBytes
 import com.aras.client.ui.compose.formatDuration
-import com.aras.client.ui.compose.glassPanel
+import com.aras.client.ui.compose.appCardShape
+import com.aras.client.ui.compose.appGlassPanel
 import com.aras.client.ui.compose.tvFocusRing
 import com.aras.client.util.ConnectionStatsManager
 import kotlinx.coroutines.delay
@@ -114,6 +117,7 @@ fun MainBottomBar(
     // region beside/below it stays transparent so the Scaffold background shows through,
     // and the list is clipped above the bar (see MainScreen) so nothing scrolls into it.
     val panelFill = MaterialTheme.colorScheme.surfaceContainerLow
+    val panelShape = appCardShape(liquidCardRadius())
 
     Box(
         modifier = Modifier
@@ -124,9 +128,11 @@ fun MainBottomBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .glassPanel(
+                .appGlassPanel(
                     palette = palette,
-                    shape = RoundedCornerShape(CardCornerRadius),
+                    shape = panelShape,
+                    material = GlassMaterial.Dark,
+                    elevation = 10.dp,
                     fill = panelFill,
                     borderColor = Color.Transparent,
                     borderWidth = 0.dp
@@ -236,7 +242,10 @@ fun MainBottomBar(
                             .size(if (isTv) 46.dp else 40.dp)
                             .clip(CircleShape)
                             .background(palette.chipFill)
-                            .border(0.8.dp, palette.accent.copy(alpha = 0.20f), CircleShape)
+                            .then(
+                                if (palette.isLiquid) Modifier.border(0.9.dp, palette.accent.copy(alpha = 0.42f), CircleShape)
+                                else Modifier.border(0.8.dp, palette.accent.copy(alpha = 0.20f), CircleShape)
+                            )
                             .tvFocusRing(CircleShape, width = 2.5.dp, focusScale = 1.06f)
                             .clickable(onClick = { onAction(MainAction.SmartConnect) }),
                         contentAlignment = Alignment.Center
@@ -325,7 +334,7 @@ private fun SessionStatsRow(palette: GlassPalette) {
             SessionStat(
                 iconRes = R.drawable.ic_arrow_up_24dp,
                 value = formatBytes(upRate.toLong()) + "/s",
-                tint = palette.periwinkle
+                tint = palette.sky
             )
         }
     }

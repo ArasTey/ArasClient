@@ -75,6 +75,7 @@ import com.aras.client.ui.compose.AppTopBar
 import com.aras.client.ui.compose.tvFocusRing
 import com.aras.client.util.LogUtil
 import com.aras.client.util.QRCodeDecoder
+import com.aras.client.ui.compose.appScreenContainerColor
 import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -290,7 +291,7 @@ private fun ScannerIdlePlaceholder(hasCamera: Boolean, onStartClick: () -> Unit)
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(appScreenContainerColor())
             .pointerInput(Unit) { detectTapGestures { onStartClick() } },
         contentAlignment = Alignment.Center
     ) {

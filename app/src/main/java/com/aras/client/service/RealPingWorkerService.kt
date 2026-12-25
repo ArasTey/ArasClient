@@ -307,7 +307,18 @@ class RealPingWorkerService(
                     onTimeout = { CoreNativeManager.cancelOutboundDelays(batchId) }
                 )
                 rememberIkev2Delay(guid, config, delay)
-                PingResult(delay)
+                if (delay < 0 || cancelled.get() || !SettingsManager.isFastPingLocationEnabled()) {
+                    return@run PingResult(delay)
+                }
+                // The native batch API only returns the delay. Reuse the standard
+                // ping's own measurement (same config, dial path and IP API) for
+                // the follow-up lookup, then keep the fast delay it already got.
+                val located = measureOnce(configResult.content, PingTimeout.Deadline())
+                if (cancelled.get()) PingResult(delay) else PingResult(
+                    delayMillis = delay,
+                    country = located.country,
+                    ipAddress = located.ipAddress,
+                )
             } finally {
                 activeBatchIds.remove(batchId)
                 HelperProcessSupport.release(helpers)
@@ -342,16 +353,13 @@ class RealPingWorkerService(
         content: String,
         deadline: PingTimeout.Deadline = PingTimeout.Deadline()
     ): PingResult {
-        val ipApiUrl = MmkvManager.decodeSettingsString(AppConfig.PREF_IP_API_URL)
-            .takeIf { !it.isNullOrBlank() }
-            ?: AppConfig.IP_API_URL
         for (url in delayTestUrls()) {
             val remaining = deadline.remainingMillis()
             if (remaining <= 0L) return PingResult(-1L)
             val info = CoreNativeManager.measureOutboundDelayWithInfo(
                 content,
                 url,
-                ipApiUrl,
+                ipApiUrl(),
                 remaining
             ) ?: continue
             if (info.getDelay() >= 0) {
@@ -361,6 +369,11 @@ class RealPingWorkerService(
         }
         return PingResult(-1L)
     }
+
+    private fun ipApiUrl(): String =
+        MmkvManager.decodeSettingsString(AppConfig.PREF_IP_API_URL)
+            .takeIf { !it.isNullOrBlank() }
+            ?: AppConfig.IP_API_URL
 
     /**
      * The endpoints to probe, in order. The connected bottom-bar measure already falls

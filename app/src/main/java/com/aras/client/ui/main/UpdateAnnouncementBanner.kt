@@ -23,7 +23,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.aras.client.R
 import com.aras.client.dto.CheckUpdateResult
+import com.aras.client.ui.compose.GlassMaterial
+import com.aras.client.ui.compose.LocalGlassPalette
 import com.aras.client.ui.compose.LocalTvMode
+import com.aras.client.ui.compose.SquircleShape
+import com.aras.client.ui.compose.liquidGlass
 import com.aras.client.ui.compose.tvFocusRing
 
 @Composable
@@ -45,15 +49,23 @@ fun UpdateAnnouncementBanner(
     } else {
         this
     }
-    val shape = MaterialTheme.shapes.medium
+    val palette = LocalGlassPalette.current
+    val shape = if (palette.isLiquid) SquircleShape(16.dp) else MaterialTheme.shapes.medium
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp)
-            .clip(shape)
-            .background(
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                shape
+            .then(
+                if (palette.isLiquid) {
+                    Modifier.liquidGlass(palette, GlassMaterial.Regular, shape, elevation = 1.dp)
+                } else {
+                    Modifier
+                        .clip(shape)
+                        .background(
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                            shape
+                        )
+                }
             )
             .tvFocusRing(shape, width = 2.dp)
             .clickable { onUpdateClick() }

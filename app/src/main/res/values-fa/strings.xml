@@ -350,6 +350,24 @@
     <string name="title_language">زبان</string>
     <string name="title_ui_settings">تنظیمات رابط کاربری</string>
     <string name="title_pref_app_theme">تم برنامه</string>
+    <string name="theme_mode_normal">عادی</string>
+    <string name="theme_mode_glass">شیشه‌ای</string>
+    <string name="theme_appearance_dark">تاریک</string>
+    <string name="theme_appearance_light">روشن</string>
+    <string name="theme_appearance_dark_dynamic">تاریک پویا</string>
+    <string name="theme_appearance_light_dynamic">روشن پویا</string>
+    <string name="theme_appearance_custom">سفارشی</string>
+    <string name="theme_glass_appearance">ظاهر شیشه‌ای</string>
+    <string name="theme_normal_appearance">ظاهر عادی</string>
+    <string name="theme_dynamic_hint">از رنگ‌های سیستم و کاغذ دیواری پیروی می‌کند.</string>
+    <string name="theme_custom_primary">رنگ اصلی</string>
+    <string name="theme_custom_background">رنگ پس‌زمینه</string>
+    <string name="theme_custom_reset">بازنشانی</string>
+    <string name="theme_custom_hex">کد رنگ HEX</string>
+    <string name="theme_custom_hex_hint">HEX، مثلاً 2BA9F5# یا FFF#</string>
+    <string name="theme_custom_invalid">یک کد رنگ HEX معتبر ۳ یا ۶ رقمی وارد کنید</string>
+    <string name="title_pref_ping_fast_location">دریافت موقعیت پس از پینگ سریع</string>
+    <string name="summary_pref_ping_fast_location">وقتی پینگ سریع Pattng پاسخ می‌دهد، کشور و IP خروجی به‌صورت خودکار با سرویس موقعیت‌یابی موجود ArasClient دریافت می‌شود.</string>
 
     <string name="title_pref_use_hev_tunnel">استفاده از Hev TUN</string>
     <string name="summary_pref_use_hev_tunnel">اگر فعال باشد، تونل VPN از hev-socks5-tunnel استفاده می‌کند؛ در غیر این صورت از xray-core استفاده خواهد شد.</string>
@@ -539,6 +557,7 @@
         <item>تاریک</item>
         <item>روشن (پویا)</item>
         <item>روشن</item>
+        <item>شیشه‌ای</item>
     </string-array>
 
     <string name="routing_preset_china_whitelist">لیست سفید چین ( دور زدن سرزمین اصلی )</string>

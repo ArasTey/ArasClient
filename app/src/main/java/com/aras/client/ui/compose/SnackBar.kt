@@ -212,12 +212,18 @@ fun AppSnackbarHost(
                     .padding(bottom = ToastBottomOffset + navigationBarHeight),
                 contentAlignment = Alignment.BottomCenter
             ) {
+                val glass = LocalGlassPalette.current
                 Surface(
                     modifier = Modifier
                         .wrapContentWidth()
-                        .widthIn(max = maxSnackbarWidth),
-                    shape = RoundedCornerShape(ToastCornerRadius),
-                    color = bgColor,
+                        .widthIn(max = maxSnackbarWidth)
+                        .then(
+                            if (glass.isLiquid) {
+                                Modifier.liquidGlass(glass, GlassMaterial.Dark, SquircleShape(ToastCornerRadius), elevation = 12.dp)
+                            } else Modifier
+                        ),
+                    shape = if (glass.isLiquid) SquircleShape(ToastCornerRadius) else RoundedCornerShape(ToastCornerRadius),
+                    color = if (glass.isLiquid) Color.Transparent else bgColor,
                     shadowElevation = 0.dp,
                 ) {
                     Row(
