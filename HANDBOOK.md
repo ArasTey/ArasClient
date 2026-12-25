@@ -168,10 +168,11 @@ which is why these are shipped rather than downloaded.
 | Library | Source | ABI |
 |---|---|---|
 | `libgojni.so` | built from source in CI | all four |
-| `libaether.so` | `patterniha/aether` v2.5.2, checksum verified | arm64-v8a, armeabi-v7a, x86_64 |
-| `libpsiphon-tunnel-core.so` | `enfein/mieru` v3.38.0 — actually Mieru's psiphon | arm64-v8a, armeabi-v7a, x86_64 |
-| `liblyrebird.so` | same tarball — Tor's pluggable transport | arm64-v8a, armeabi-v7a, x86_64 |
-| `libhev-socks5-tunnel.so`, `libhevsockstun.so` | prebuilt, long-standing | all four |
+| `libaether.so` | `patterniha/aether` v2.5.4, checksum verified | arm64-v8a, armeabi-v7a, x86_64 |
+| `libpsiphon-tunnel-core.so` | `CluvexStudio/psiphon-tunnel-core` `83aa73b9` (Aether 2.5.4 pin) | arm64-v8a, armeabi-v7a, x86_64 |
+| `liblyrebird.so` | Tor `lyrebird` `fc105a03` (Aether 2.5.4 pin) | arm64-v8a, armeabi-v7a, x86_64 |
+| `libmieru.so` | `enfein/mieru` v3.41.0 | arm64-v8a only |
+| `libhev-socks5-tunnel.so`, `libhevsockstun.so` | `heiher/hev-socks5-tunnel` 2.21.0 | all four |
 
 Mieru publishes **no `armeabi-v7a` or `x86` Android build** — only arm64. That is why those
 splits are smaller and why the Mieru editor reports the client as absent rather than failing

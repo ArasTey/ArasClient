@@ -30,8 +30,9 @@ Ported PattNG 2.4.7-P84 and 2.4.7-P85, and updated the bundled cores. Nothing is
 - Psiphon exit countries are available in the Aether editor on a fresh install, and Psiphon data creation creates missing directories
 
 ### Under the hood
-- Updated the xray core and bindings to patterniha xray-core v26.12.22 / AndroidLibXrayLite `b80aef1`, keeping ArasClient's delay and egress probe
+- Updated the xray core and bindings to patterniha xray-core v26.12.22 / AndroidLibXrayLite v26.12.23 (`15ae2f7b`, with 2dust's stats integration), keeping ArasClient's delay and egress probe; the AAR embeds FDeghy/Iran-v2ray-rules `202612251144` geoip/geosite data
 - Updated Aether to 2.5.4 and `hev-socks5-tunnel` to 2.21.0 (rebuilt with ArasClient's package and emulated TLS)
+- Refreshed the bundled Psiphon server list (published 2026-12-20, 426 servers) and updated the Mieru client binary to v3.41.0
 - Gradle wrapper bumped to 9.9.4
 
 ## 1.9.5

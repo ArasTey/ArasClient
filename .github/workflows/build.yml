@@ -63,7 +63,7 @@ env:
   XRAY_CORE_REPO: ArasTey/xray-core
   XRAY_CORE_REF: facb82a36091050e9171ca57b3b3ee8434006b27
   BINDINGS_REPO: ArasTey/AndroidLibXrayLite
-  BINDINGS_REF: b80aef11457b94e7e08cac92c6e546cd51824abc
+  BINDINGS_REF: 15ae2f7b742f1e5ba2cb04fa840905c60db97061
   # --- toolchain ----------------------------------------------------------------------------
   GO_VERSION: "1.27"
   JAVA_VERSION: "17"
