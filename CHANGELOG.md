@@ -4,6 +4,14 @@ Notable user-facing changes in each release. The full commit history is
 on GitHub; CI turns the matching section here into the release notes
 when a version is tagged.
 
+## 1.9.7
+
+Rebuilt the bundled xray core on patterniha xray-core v26.12.27 with fresh geo data.
+
+### Under the hood
+- Updated the xray core to patterniha v26.12.27 (`b3c9a4e4`, tagged `aras-core-26.12.27`) with ArasClient's AnyTLS, AmneziaWG (obfuscation + mimic packets), blackhole, sing-bridge and MASQUE patches carried over; this picks up upstream Decoy222 tuning (longer answer waits, adaptive TTL/RTT handling, safer connection closing), HTTPS-proxy fixes, a SOCKS UDP ASSOCIATE panic fix, XDRIVE cleanup and CLI fixes
+- The AAR embeds FDeghy/Iran-v2ray-rules `202612271123` geoip/geosite data; the core CI now downloads the same geo assets directly instead of depending on a cache or a workflow-dispatch permission
+
 ## 1.9.6
 
 Ported PattNG 2.4.7-P84 and 2.4.7-P85, refreshed the bundled cores, and rebuilt the app's look around a liquid-glass theme with custom and wallpaper-derived colours.
