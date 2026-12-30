@@ -12,6 +12,7 @@ import com.aras.client.extension.toast
 import com.aras.client.ui.compose.FormDropdownField
 import com.aras.client.ui.compose.FormTextField
 import com.aras.client.ui.compose.SettingsSwitchItem
+import com.aras.client.ui.compose.FormSection
 
 class ServerHysteria2Activity : BaseServerActivity() {
 
@@ -33,8 +34,12 @@ class ServerHysteria2Activity : BaseServerActivity() {
             onSaveClick = { saveServer(uiState) }
         ) {
             CommonBasicFields(uiState)
-            Hysteria2ProtocolFields(uiState)
-            CommonDialModeField(uiState)
+            FormSection(title = stringResource(R.string.server_section_protocol)) {
+                Hysteria2ProtocolFields(uiState)
+            }
+            FormSection(title = stringResource(R.string.server_section_routing)) {
+                CommonDialModeField(uiState)
+            }
 
         }
     }

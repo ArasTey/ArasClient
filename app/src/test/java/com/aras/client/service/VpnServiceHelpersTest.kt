@@ -99,6 +99,59 @@ class VpnServiceHelpersTest {
         )
     }
 
+    // --------------------------------------------------------------- the per-app rules
+
+    @Test
+    fun `proxy mode never becomes a full-device VPN when no selected app is left`() {
+        val self = "com.aras.client"
+        // The VPN app cannot route its own traffic: selecting only it leaves nothing to allow,
+        // and an allow-list that was never added would route every app on the device.
+        assertEquals(
+            PerAppProxyRule.NothingToProxy,
+            perAppProxyRule(perAppEnabled = true, selected = setOf(self), bypassApps = false, selfPackageName = self),
+        )
+        assertEquals(
+            PerAppProxyRule.Allowed(listOf("org.example.browser")),
+            perAppProxyRule(
+                perAppEnabled = true,
+                selected = setOf(self, "org.example.browser"),
+                bypassApps = false,
+                selfPackageName = self,
+            ),
+        )
+    }
+
+    @Test
+    fun `bypass mode denies self and the selected apps without repeating self`() {
+        val self = "com.aras.client"
+        assertEquals(
+            PerAppProxyRule.Disallowed(listOf(self, "org.example.chat")),
+            perAppProxyRule(
+                perAppEnabled = true,
+                selected = setOf(self, "org.example.chat"),
+                bypassApps = true,
+                selfPackageName = self,
+            ),
+        )
+        assertEquals(
+            PerAppProxyRule.Disallowed(listOf(self)),
+            perAppProxyRule(perAppEnabled = true, selected = setOf(self), bypassApps = true, selfPackageName = self),
+        )
+    }
+
+    @Test
+    fun `without per-app proxy or without a selection only self is denied`() {
+        val self = "com.aras.client"
+        assertEquals(
+            PerAppProxyRule.Disallowed(listOf(self)),
+            perAppProxyRule(perAppEnabled = false, selected = setOf("org.example.chat"), bypassApps = false, selfPackageName = self),
+        )
+        assertEquals(
+            PerAppProxyRule.Disallowed(listOf(self)),
+            perAppProxyRule(perAppEnabled = true, selected = emptySet(), bypassApps = false, selfPackageName = self),
+        )
+    }
+
     // --------------------------------------------------------------- the IPv6 fallback
 
     @Test

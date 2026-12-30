@@ -1,6 +1,5 @@
 package com.aras.client.ui.export
 
-import android.net.Uri
 import android.os.Bundle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -61,6 +60,7 @@ import com.aras.client.ui.compose.GlassMaterial
 import com.aras.client.ui.compose.LocalGlassPalette
 import com.aras.client.ui.compose.appCardShape
 import com.aras.client.ui.compose.appGlassPanel
+import com.aras.client.ui.compose.matteSurface
 import com.aras.client.ui.compose.appScreenContainerColor
 import com.aras.client.ui.compose.NavigationBarsSpacer
 
@@ -79,7 +79,9 @@ class ExportActivity : BaseComponentActivity() {
 
         val saveLauncher = rememberLauncherForActivityResult(
             ActivityResultContracts.CreateDocument(ArascMime.MIME)
-        ) { uri -> if (uri != null) viewModel.writeTo(this, uri) }
+        ) { uri ->
+            if (uri != null) viewModel.writeTo(this, uri) else viewModel.cancelExport()
+        }
 
         ExportScreen(
             state = state,
@@ -249,13 +251,23 @@ private fun TypeSelector(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .appGlassPanel(
-                shape = appCardShape(14.dp),
-                material = GlassMaterial.Soft,
-                elevation = 1.dp,
-                fill = MaterialTheme.colorScheme.surfaceContainerHigh,
-                borderColor = Color.Transparent,
-                borderWidth = 0.dp,
+            .then(
+                if (LocalGlassPalette.current.isLiquid) {
+                    Modifier.matteSurface(
+                        LocalGlassPalette.current,
+                        appCardShape(14.dp),
+                        elevation = 4.dp,
+                    )
+                } else {
+                    Modifier.appGlassPanel(
+                        shape = appCardShape(14.dp),
+                        material = GlassMaterial.Soft,
+                        elevation = 1.dp,
+                        fill = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        borderColor = Color.Transparent,
+                        borderWidth = 0.dp,
+                    )
+                }
             )
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -299,11 +311,21 @@ private fun PasswordFields(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .appGlassPanel(
-                shape = appCardShape(14.dp),
-                material = GlassMaterial.Regular,
-                elevation = 2.dp,
-                fill = MaterialTheme.colorScheme.surfaceContainerLow,
+            .then(
+                if (LocalGlassPalette.current.isLiquid) {
+                    Modifier.matteSurface(
+                        LocalGlassPalette.current,
+                        appCardShape(14.dp),
+                        elevation = 5.dp,
+                    )
+                } else {
+                    Modifier.appGlassPanel(
+                        shape = appCardShape(14.dp),
+                        material = GlassMaterial.Regular,
+                        elevation = 2.dp,
+                        fill = MaterialTheme.colorScheme.surfaceContainerLow,
+                    )
+                }
             )
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -351,11 +373,21 @@ private fun ShareExtrasCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .appGlassPanel(
-                shape = appCardShape(14.dp),
-                material = GlassMaterial.Regular,
-                elevation = 2.dp,
-                fill = MaterialTheme.colorScheme.surfaceContainerLow,
+            .then(
+                if (LocalGlassPalette.current.isLiquid) {
+                    Modifier.matteSurface(
+                        LocalGlassPalette.current,
+                        appCardShape(14.dp),
+                        elevation = 5.dp,
+                    )
+                } else {
+                    Modifier.appGlassPanel(
+                        shape = appCardShape(14.dp),
+                        material = GlassMaterial.Regular,
+                        elevation = 2.dp,
+                        fill = MaterialTheme.colorScheme.surfaceContainerLow,
+                    )
+                }
             )
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -409,11 +441,21 @@ private fun ExportGroupCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .appGlassPanel(
-                shape = appCardShape(14.dp),
-                material = GlassMaterial.Regular,
-                elevation = 2.dp,
-                fill = MaterialTheme.colorScheme.surfaceContainerLow,
+            .then(
+                if (LocalGlassPalette.current.isLiquid) {
+                    Modifier.matteSurface(
+                        LocalGlassPalette.current,
+                        appCardShape(14.dp),
+                        elevation = 5.dp,
+                    )
+                } else {
+                    Modifier.appGlassPanel(
+                        shape = appCardShape(14.dp),
+                        material = GlassMaterial.Regular,
+                        elevation = 2.dp,
+                        fill = MaterialTheme.colorScheme.surfaceContainerLow,
+                    )
+                }
             )
             .animateContentSize(animationSpec = tween(200))
     ) {

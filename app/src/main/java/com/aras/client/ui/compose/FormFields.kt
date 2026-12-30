@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aras.client.R
 
@@ -58,11 +59,11 @@ fun FormTextField(
     enabled: Boolean = true,
     keyboardType: KeyboardType = KeyboardType.Text,
     placeholder: String? = null,
-    maxLines: Int = 5,
+    maxLines: Int = 1,
 ) {
     val palette = LocalGlassPalette.current
     val liquid = palette.isLiquid
-    val shape = remember { SquircleShape(18.dp) }
+    val shape = remember { RoundedCornerShape(18.dp) }
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
     val focusProgress by animateFloatAsState(
@@ -78,10 +79,11 @@ fun FormTextField(
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
-            label = { Text(label) },
+            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             placeholder = placeholder?.let { { Text(it) } },
-            singleLine = false,
+            singleLine = maxLines <= 1,
             maxLines = maxLines,
+            shape = shape,
             enabled = enabled,
             interactionSource = interactionSource,
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
@@ -105,13 +107,11 @@ fun FormTextField(
                 .fillMaxWidth()
                 .then(
                     if (liquid) {
-                        Modifier.liquidGlass(
+                        Modifier.matteSurface(
                             palette = palette,
-                            material = GlassMaterial.Regular,
                             shape = shape,
                             selected = focused,
-                            selection = focusProgress,
-                            elevation = 2.dp + 1.dp * focusProgress,
+                            elevation = 2.dp + 2.dp * focusProgress,
                         )
                     } else Modifier
                 )
@@ -153,7 +153,7 @@ fun FormDropdownField(
             .padding(horizontal = 16.dp, vertical = 4.dp)
     ) {
         val liquid = palette.isLiquid
-        val fieldShape = remember { SquircleShape(18.dp) }
+        val fieldShape = remember { RoundedCornerShape(18.dp) }
         val interactionSource = remember { MutableInteractionSource() }
         val focused by interactionSource.collectIsFocusedAsState()
         OutlinedTextField(
@@ -161,10 +161,11 @@ fun FormDropdownField(
             onValueChange = { if (editable) onValueChange(it) },
             readOnly = !editable,
             enabled = enabled,
-            label = { Text(label) },
+            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             placeholder = { if (placeholder != null) Text(placeholder) },
             supportingText = supportingText?.let { { Text(it) } },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            shape = fieldShape,
             interactionSource = interactionSource,
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = Color.Transparent,
@@ -190,12 +191,11 @@ fun FormDropdownField(
                 .fillMaxWidth()
                 .then(
                     if (liquid) {
-                        Modifier.liquidGlass(
+                        Modifier.matteSurface(
                             palette = palette,
-                            material = GlassMaterial.Regular,
                             shape = fieldShape,
                             selected = expanded || focused,
-                            elevation = 2.dp,
+                            elevation = 3.dp,
                         )
                     } else Modifier
                 )
@@ -211,11 +211,11 @@ fun FormDropdownField(
             modifier = Modifier
                 .verticalScrollbar(menuScrollState)
                 .then(
-                    if (liquid) Modifier.liquidGlass(palette, GlassMaterial.Dark, SquircleShape(18.dp))
+                    if (liquid) Modifier.liquidGlass(palette, GlassMaterial.Dark, RoundedCornerShape(16.dp))
                     else Modifier
                 ),
             scrollState = menuScrollState,
-            shape = if (liquid) SquircleShape(18.dp) else RoundedCornerShape(4.dp),
+            shape = RoundedCornerShape(16.dp),
             containerColor = if (liquid) Color.Transparent else MaterialTheme.colorScheme.surface
         ) {
             // A first entry, by its name, whose pick blanks the field, as the
@@ -256,7 +256,7 @@ fun FormToggleField(
 ) {
     val palette = LocalGlassPalette.current
     val liquid = palette.isLiquid
-    val shape = remember { SquircleShape(18.dp) }
+    val shape = remember { RoundedCornerShape(18.dp) }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -352,13 +352,18 @@ private fun PortModeChip(
                 if (liquid) {
                     Modifier
                         .pressScale(interactionSource, 0.97f)
-                        .liquidGlass(
-                            palette,
-                            GlassMaterial.Regular,
-                            shape,
-                            selected = selected,
-                            selection = selection,
-                            elevation = 1.dp + 1.dp * selection,
+                        .then(
+                            if (selected) {
+                                Modifier
+                                    .clip(shape)
+                                    .background(
+                                        palette.accent.copy(alpha = if (palette.isDark) 0.20f else 0.11f),
+                                        shape,
+                                    )
+                                    .border(0.9.dp, palette.accent.copy(alpha = 0.62f), shape)
+                            } else {
+                                Modifier.matteSurface(palette, shape, elevation = 3.dp)
+                            }
                         )
                 } else {
                     Modifier

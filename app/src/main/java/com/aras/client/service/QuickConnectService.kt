@@ -43,6 +43,7 @@ class QuickConnectService : Service() {
     private val serviceJob = Job()
     private val serviceScope = CoroutineScope(Dispatchers.IO + serviceJob)
 
+    @Volatile
     private var workflowStarted = false
 
     @Volatile
@@ -290,6 +291,7 @@ class QuickConnectService : Service() {
         MessageHelper.sendMsg2UI(this, messageId, result)
         QuickConnectCoordinator.finish()
         NotificationHelper.stopForeground(this)
+        workflowStarted = false
         stopSelf(startId)
     }
 

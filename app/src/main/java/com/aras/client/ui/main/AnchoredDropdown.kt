@@ -1,26 +1,42 @@
 package com.aras.client.ui.main
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -31,8 +47,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
-import com.aras.client.ui.compose.LocalGlassPalette
 import com.aras.client.ui.compose.GlassMaterial
+import com.aras.client.ui.compose.LocalGlassPalette
 import com.aras.client.ui.compose.appGlassPanel
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -50,12 +66,18 @@ data class DropdownAnchor(
 
 private val PanelWidth = 292.dp
 private val PanelEndInset = 8.dp
+private val LiquidPanelGap = 8.dp
+private val LiquidPanelShape = RoundedCornerShape(20.dp)
 
 /**
- * Dropdown unrolled just below the top bar. The panel's right edge sits at the
- * anchor's right edge and its top edge starts level with the anchor, so the tab
- * on the panel is exactly the anchor's size and completely covers the button
- * that opened it. Both + and ⋮ therefore read as one control opening up.
+ * Dropdown hanging below the top bar.
+ *
+ * Classic themes keep the original speech-bubble panel whose tab exactly covers
+ * the anchor button. The liquid system drops the tail entirely: the menu is an
+ * independent rounded glass panel 8dp below the bar, its right edge aligned
+ * with the button, over a dimming scrim, entering with a small spring scale
+ * from the top-end corner. The anchor button itself switches to its active
+ * blue state while open.
  */
 @Composable
 fun AnchoredDropdown(
@@ -69,6 +91,119 @@ fun AnchoredDropdown(
     val contentDirection = LocalLayoutDirection.current
     val density = LocalDensity.current
 
+    // The top bar is pinned LTR, so its buttons sit on the physical right even
+    // in an RTL UI; the popup has to anchor there too. Rows get their own
+    // direction back below.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        if (palette.isLiquid) {
+            LiquidDropdown(anchor, palette, density, contentDirection, onDismiss, content)
+        } else {
+            LegacyDropdown(anchor, palette, density, contentDirection, onDismiss, content)
+        }
+    }
+}
+
+@Composable
+private fun LiquidDropdown(
+    anchor: DropdownAnchor,
+    palette: com.aras.client.ui.compose.GlassPalette,
+    density: Density,
+    contentDirection: LayoutDirection,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val windowSize = LocalWindowInfo.current.containerSize
+    val rootWidth = with(density) { windowSize.width.toDp() }
+    val rootHeight = with(density) { windowSize.height.toDp() }
+    val scrimColor = if (palette.isDark) Color(0x6B03050C) else Color(0x2E0F192D)
+    val scrimInteraction = remember { MutableInteractionSource() }
+    // The glyph sits centred in the 54dp bar, so the bar's bottom edge is 6dp
+    // below the glyph; the panel then hangs LiquidPanelGap below the bar.
+    val panelTop = anchor.top + anchor.height + 6.dp + LiquidPanelGap
+
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { entered = true }
+    val progress by animateFloatAsState(
+        targetValue = if (entered) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
+        label = "dropdownEnter",
+    )
+
+    Popup(
+        popupPositionProvider = remember { object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize,
+            ): IntOffset = IntOffset.Zero
+        } },
+        onDismissRequest = onDismiss,
+        properties = PopupProperties(focusable = true),
+    ) {
+        Box(
+            modifier = Modifier
+                .requiredSize(rootWidth, rootHeight)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(scrimColor)
+                    .clickable(
+                        interactionSource = scrimInteraction,
+                        indication = null,
+                        onClick = onDismiss,
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = panelTop, end = PanelEndInset)
+                    .width(PanelWidth)
+                    .graphicsLayer {
+                        val s = 0.94f + 0.06f * progress
+                        scaleX = s
+                        scaleY = s
+                        alpha = progress
+                        transformOrigin = TransformOrigin(1f, 0f)
+                    }
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 560.dp)
+                        .appGlassPanel(
+                            palette = palette,
+                            shape = LiquidPanelShape,
+                            material = GlassMaterial.Dark,
+                            elevation = 16.dp,
+                        )
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp, bottom = 8.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        CompositionLocalProvider(LocalLayoutDirection provides contentDirection) {
+                            content()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LegacyDropdown(
+    anchor: DropdownAnchor,
+    palette: com.aras.client.ui.compose.GlassPalette,
+    density: Density,
+    contentDirection: LayoutDirection,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val shape = remember(anchor) {
         BubbleShape(
             tailCenterFromEnd = anchor.centerFromEnd - PanelEndInset,
@@ -82,39 +217,33 @@ fun AnchoredDropdown(
             endInsetPx = with(density) { PanelEndInset.toPx() }.roundToInt(),
         )
     }
-
-    // The top bar is pinned LTR, so its buttons sit on the physical right even
-    // in an RTL UI; the popup has to anchor there too. Rows get their own
-    // direction back below.
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Popup(
-            popupPositionProvider = positionProvider,
-            onDismissRequest = onDismiss,
-            properties = PopupProperties(focusable = true)
-        ) {
-            Box(modifier = Modifier.width(PanelWidth)) {
-                Box(
+    Popup(
+        popupPositionProvider = positionProvider,
+        onDismissRequest = onDismiss,
+        properties = PopupProperties(focusable = true)
+    ) {
+        Box(modifier = Modifier.width(PanelWidth)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 560.dp + anchor.height)
+                    .appGlassPanel(
+                        palette = palette,
+                        shape = shape,
+                        material = GlassMaterial.Dark,
+                        elevation = 14.dp,
+                        fill = if (palette.isDark) Color(0xF5161D24) else Color(0xF7FFFFFF),
+                        borderColor = if (palette.isDark) Color(0x52FFFFFF) else Color(0xE6FFFFFF),
+                    )
+            ) {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 560.dp + anchor.height)
-                        .appGlassPanel(
-                            palette = palette,
-                            shape = shape,
-                            material = GlassMaterial.Dark,
-                            elevation = 14.dp,
-                            fill = if (palette.isDark) Color(0xF5161D24) else Color(0xF7FFFFFF),
-                            borderColor = if (palette.isDark) Color(0x52FFFFFF) else Color(0xE6FFFFFF),
-                        )
+                        .padding(top = anchor.height + 7.dp, bottom = 7.dp)
+                        .verticalScroll(rememberScrollState())
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = anchor.height + 7.dp, bottom = 7.dp)
-                            .verticalScroll(rememberScrollState())
-                    ) {
-                        CompositionLocalProvider(LocalLayoutDirection provides contentDirection) {
-                            content()
-                        }
+                    CompositionLocalProvider(LocalLayoutDirection provides contentDirection) {
+                        content()
                     }
                 }
             }

@@ -42,21 +42,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.lifecycleScope
 import com.aras.client.AppConfig
 import com.aras.client.R
 import com.aras.client.dto.entities.RulesetItem
 import com.aras.client.enums.RoutingType
-import com.aras.client.extension.toastError
-import com.aras.client.extension.toastSuccess
 import com.aras.client.handler.MmkvManager
-import com.aras.client.handler.SettingsManager
 import com.aras.client.helper.QRCodeScanContract
 import com.aras.client.ui.base.HelperBaseComponentActivity
 import com.aras.client.ui.compose.AppDropdownMenuItems
 import com.aras.client.ui.compose.GlassMaterial
 import com.aras.client.ui.compose.LocalGlassPalette
-import com.aras.client.ui.compose.SquircleShape
 import com.aras.client.ui.compose.liquidGlass
 import com.aras.client.ui.compose.AppTopBar
 import com.aras.client.ui.compose.ItemDivider
@@ -64,16 +59,10 @@ import com.aras.client.ui.compose.ReorderableListItem
 import com.aras.client.ui.compose.SelectListDialog
 import com.aras.client.ui.compose.SettingsListItem
 import com.aras.client.ui.compose.colorConfigType
-import com.aras.client.ui.compose.colorFabActive
 import com.aras.client.ui.compose.NavigationBarsBottomPadding
 import com.aras.client.ui.compose.verticalScrollbar
-import com.aras.client.util.JsonUtil
-import com.aras.client.util.LogUtil
-import com.aras.client.util.Utils
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -205,8 +194,8 @@ fun RoutingSettingScreen(
                             expanded = showMenu,
                             onDismissRequest = { showMenu = false },
                             containerColor = if (LocalGlassPalette.current.isLiquid) Color.Transparent else MaterialTheme.colorScheme.surface,
-                        shape = if (LocalGlassPalette.current.isLiquid) SquircleShape(16.dp) else androidx.compose.material3.MenuDefaults.shape,
-                        modifier = if (LocalGlassPalette.current.isLiquid) Modifier.liquidGlass(LocalGlassPalette.current, GlassMaterial.Dark, SquircleShape(16.dp), elevation = 12.dp) else Modifier
+                        shape = androidx.compose.material3.MenuDefaults.shape,
+                        modifier = if (LocalGlassPalette.current.isLiquid) Modifier.liquidGlass(LocalGlassPalette.current, GlassMaterial.Dark, androidx.compose.material3.MenuDefaults.shape, elevation = 12.dp) else Modifier
                         ) {
                             AppDropdownMenuItems(RoutingMenuAction.entries, { it.labelRes }) { action ->
                                 showMenu = false
@@ -352,7 +341,7 @@ private fun RoutingRulesetItem(
             }
             Spacer(modifier = Modifier.height(4.dp))
             Switch(
-                checked = ruleset.enabled ?: false,
+                checked = ruleset.enabled,
                 onCheckedChange = onEnabledChange,
                 enabled = enabled,
                 modifier = Modifier.scale(0.7f),

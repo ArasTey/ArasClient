@@ -4,6 +4,7 @@ import com.aras.client.AppConfig
 import com.aras.client.root.RootManager.isRootAvailable
 import com.aras.client.root.RootManager.refresh
 import com.aras.client.util.LogUtil
+import com.aras.client.util.ProcessCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
@@ -47,7 +48,7 @@ object RootManager {
                 .redirectErrorStream(true)
                 .start()
             val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
-            val finished = process.waitFor(10, TimeUnit.SECONDS)
+            val finished = ProcessCompat.waitFor(process, 10, TimeUnit.SECONDS)
             if (!finished) {
                 process.destroy()
                 LogUtil.w(AppConfig.TAG, "RootManager: su probe timed out")

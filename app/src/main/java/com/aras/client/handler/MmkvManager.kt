@@ -419,6 +419,7 @@ object MmkvManager {
         }
         profileFullStorage.remove(guid)
         serverAffStorage.remove(guid)
+        serverRawStorage.remove(guid)
         ArasExportImportManager.forgetProtected(listOf(guid))
     }
 
@@ -442,6 +443,10 @@ object MmkvManager {
             }
             profileFullStorage.remove(guid)
             serverAffStorage.remove(guid)
+            serverRawStorage.remove(guid)
+        }
+        if (serverList.isNotEmpty()) {
+            ArasExportImportManager.forgetProtected(serverList.toList())
         }
 
         serverList.clear()

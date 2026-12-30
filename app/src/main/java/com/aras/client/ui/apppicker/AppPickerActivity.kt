@@ -17,7 +17,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,7 +36,6 @@ import com.aras.client.ui.base.BaseComponentActivity
 import com.aras.client.ui.compose.AppDropdownMenuItems
 import com.aras.client.ui.compose.GlassMaterial
 import com.aras.client.ui.compose.LocalGlassPalette
-import com.aras.client.ui.compose.SquircleShape
 import com.aras.client.ui.compose.liquidGlass
 import com.aras.client.ui.compose.AppListItem
 import com.aras.client.ui.compose.AppTopBar
@@ -173,8 +171,8 @@ fun AppPickerScreen(
                             expanded = showMenu,
                             onDismissRequest = { showMenu = false },
                             containerColor = if (LocalGlassPalette.current.isLiquid) Color.Transparent else MaterialTheme.colorScheme.surface,
-                        shape = if (LocalGlassPalette.current.isLiquid) SquircleShape(16.dp) else androidx.compose.material3.MenuDefaults.shape,
-                        modifier = if (LocalGlassPalette.current.isLiquid) Modifier.liquidGlass(LocalGlassPalette.current, GlassMaterial.Dark, SquircleShape(16.dp), elevation = 12.dp) else Modifier
+                        shape = androidx.compose.material3.MenuDefaults.shape,
+                        modifier = if (LocalGlassPalette.current.isLiquid) Modifier.liquidGlass(LocalGlassPalette.current, GlassMaterial.Dark, androidx.compose.material3.MenuDefaults.shape, elevation = 12.dp) else Modifier
                         ) {
                             AppDropdownMenuItems(AppPickerMenuAction.entries, { it.labelRes }) { action ->
                                 showMenu = false

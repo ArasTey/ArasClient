@@ -124,4 +124,37 @@ class MainStatusMessageTest {
         val testing = failed.copy(isTesting = true, status = MainStatus.TestProgress("3"))
         assertEquals(MainBarText("Tests running: 3", ""), mainBarText(testing, "Tests running: 3", "Server"))
     }
+
+    @Test
+    fun smartConnectProgressIsShownOnlyWhenRealDelayHasNoStatus() {
+        val smart = MainUiState(
+            isSmartConnecting = true,
+            smartConnectProgress = "2 / 5",
+            status = MainStatus.Disconnected,
+        )
+        assertEquals(MainStatus.TestProgress("2 / 5"), smart.effectiveStatus())
+        assertEquals(
+            MainBarText("Tests running: 2 / 5", ""),
+            mainBarText(smart, "Tests running: 2 / 5", "Server"),
+        )
+        // Real Delay owns the shared status field, so its progress wins while both run.
+        val both = smart.copy(
+            isTesting = true,
+            testingGuids = setOf("a"),
+            pingTargetGroupId = "sub",
+            status = MainStatus.TestProgress("1 / 3"),
+            smartConnectGuids = setOf("b"),
+        )
+        assertEquals(MainStatus.TestProgress("1 / 3"), both.effectiveStatus())
+        // Once Real Delay is cleared its own lane resets status; Smart Connect's
+        // progress then supplies the visible label without touching Real Delay's fields.
+        assertEquals(
+            MainStatus.TestProgress("2 / 5"),
+            both.copy(isTesting = false, status = MainStatus.Disconnected).effectiveStatus(),
+        )
+        assertEquals(
+            MainStatus.Connected,
+            both.copy(isSmartConnecting = false, smartConnectProgress = null, status = MainStatus.Connected).effectiveStatus(),
+        )
+    }
 }

@@ -16,6 +16,7 @@ import com.aras.client.ui.compose.FormActionButton
 import com.aras.client.ui.compose.FormActionStyle
 import com.aras.client.ui.compose.FormNoteText
 import com.aras.client.ui.compose.FormNoteTone
+import com.aras.client.ui.compose.FormSection
 import com.aras.client.ui.compose.FormSectionHeader
 import com.aras.client.ui.compose.FormTextField
 import com.aras.client.util.MimicPackets
@@ -39,8 +40,12 @@ class ServerAmneziawgActivity : BaseServerActivity() {
             onSaveClick = { saveServer(uiState) }
         ) {
             CommonBasicFields(uiState)
-            AmneziawgProtocolFields(uiState)
-            CommonDialModeField(uiState)
+            FormSection(title = stringResource(R.string.server_section_protocol)) {
+                AmneziawgProtocolFields(uiState)
+            }
+            FormSection(title = stringResource(R.string.server_section_routing)) {
+                CommonDialModeField(uiState)
+            }
         }
     }
 

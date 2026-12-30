@@ -205,7 +205,7 @@ object RootProxyManager {
      * tun address when IPv6 is enabled; whether v6 actually flows in is decided separately by
      * the v6 route into [TABLE].
      */
-    private fun buildHevConfig(socksUsername: String?, socksPassword: String?, socksPort: Int, ipv6: Boolean): String {
+    internal fun buildHevConfig(socksUsername: String?, socksPassword: String?, socksPort: Int, ipv6: Boolean): String {
         val v4 = AppConfig.ROOT_TUN_ADDR_V4.substringBefore("/")
         val v6 = AppConfig.ROOT_TUN_ADDR_V6.substringBefore("/")
         return buildString {
@@ -220,8 +220,10 @@ object RootProxyManager {
             appendLine("  address: '${AppConfig.LOOPBACK}'")
             appendLine("  udp: 'udp'")
             if (socksUsername != null && socksPassword != null) {
-                appendLine("  username: '$socksUsername'")
-                appendLine("  password: '$socksPassword'")
+                // YAML single-quoted scalars escape a quote by doubling it; raw user text
+                // could otherwise close the scalar and inject sibling keys.
+                appendLine("  username: '${socksUsername.replace("'", "''")}'")
+                appendLine("  password: '${socksPassword.replace("'", "''")}'")
             }
             appendLine("  tcp-fastopen: true")
         }
@@ -443,12 +445,14 @@ object RootProxyManager {
      * public IP prevents geoip:private from matching, so dns-out resolves via the configured
      * remote DNS through the proxy. Same resolver selection as [buildLanShareSetup].
      */
-    private fun buildDnsDnat(cmd: String): String {
+    internal fun buildDnsDnat(cmd: String): String {
         val dnsChain = AppConfig.ROOT_DNS_OUT_CHAIN
+        val ipv6 = cmd == "ip6tables"
+        // ip6tables DNAT rejects an IPv4 target, so each family rewrites to a resolver of its own.
         val dns = SettingsManager.getRemoteDnsServers()
-            .firstOrNull { Utils.isPureIpAddress(it) && !it.contains(":") }
-            ?: AppConfig.ROOT_LAN_DNS
-        val lanCidrs = if (cmd == "ip6tables") bypassCidrsV6 else bypassCidrs
+            .firstOrNull { Utils.isPureIpAddress(it) && it.contains(':') == ipv6 }
+            ?: if (ipv6) AppConfig.ROOT_LAN_DNS_V6 else AppConfig.ROOT_LAN_DNS
+        val lanCidrs = if (ipv6) bypassCidrsV6 else bypassCidrs
         return buildString {
             appendLine("$cmd -t nat -N $dnsChain 2>/dev/null || true")
             appendLine("$cmd -t nat -F $dnsChain")

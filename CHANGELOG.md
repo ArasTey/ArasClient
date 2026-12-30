@@ -4,6 +4,42 @@ Notable user-facing changes in each release. The full commit history is
 on GitHub; CI turns the matching section here into the release notes
 when a version is tagged.
 
+## 2.0.0
+
+A major release: the Liquid Glass interface is rebuilt around a shared refracting wallpaper, the connect button becomes a single halo ring, Aether can register a WARP key before a profile is saved, and the networking, storage and process layers pick up every fix from the 1.9.8–1.9.10 work.
+
+### New
+- Liquid Glass 2.0: Glass mode paints one shared wallpaper behind every screen (custom background colours tint it) and every pane samples the pixels behind itself through an AGSL runtime shader on Android 13+: the rim refracts and magnifies the backdrop, RGB channels disperse at the refracting edge, frost is a pre-blurred copy, and a rim light and spring motion finish the material. Android 7–12 devices keep the blurred backdrop, tint and rim without the per-pixel shader. Glass and Normal now share the same rounded corners on cards, dialogs, menus, sheets and buttons
+- Halo connect button: idle is a thin accent ring with a matching play glyph; connecting turns the ring into an amber track with a rotating arc and an amber play glyph (tapping again cancels); connected fills the ring with the running-green disc and a contrast-picked stop glyph. TV builds get a focus ring
+- Aether key prompt: saving an Aether profile without a WARP key offers to register one with Cloudflare first, shows progress while the registration runs, and saves the profile once the key job ends; a failed renewal keeps the previous key. Entering Aether without a key also tries one silent background registration when VPN access is already granted, and the identity card keeps its manual control
+- Pre-tunnel DNS bootstrap: proxy hostnames are resolved before the tunnel exists by racing strict DNS-over-HTTPS (POST over TLS to bare-IP providers, wire-validated answers) against the system resolver. Validated DoH answers win, system answers are accepted only after a grace period or when DoH fails, results are cached for their TTL, concurrency, retries, timeouts and reply sizes are bounded, and the cache is cleared on every session start, network change and core reload
+- Profile editors are grouped under Server, Protocol, Stream security, Routing, Connection and Certificate section headers, and the custom config editor shows its live line count
+
+### Improved
+- Glass appearance and top bar: Glass Dark and Glass Light share one top bar geometry with the wordmark on the canvas, circular glass action buttons and a shared glass search field; the search toolbar and its query survive rotation and process death; server cards use unified matte/glass surfaces and standard corners in both modes; palette tokens were refreshed across themes
+- Main screen and testing: Real Delay and Smart Connect run as independent lanes with their own jobs, trackers and request IDs; solo card pings run concurrently; Smart Connect only chooses a target and never reorders or removes profiles or writes shared delay results; finished probes patch every live tab; a failed probe clears its stale country flag; the subscription gauge's stop button cancels only its own Real Delay round; drag reorder persists the full cached list even while a search filter is active; the banner toggle follows what is actually visible
+- Connection notification: throughput updates are re-posted through the foreground service so the system always sees the running service's notification, zero-speed proxy/direct lines stay while the screen is off, a failed stats query no longer stops later updates, and the notification uses immediate foreground-service behaviour
+- Connection reliability: a core that stops itself now ends the whole session (VPN interface, notification and root routing rules) instead of leaving them behind; a failed core reload stops the service; a browser-dialer start/finish race is closed; daemon reachability trusts a definitive no-receiver answer and only falls back to the process table on timeout; standard delay and ping budgets cover the native probes so working profiles are no longer reported as `-`; service events queue in full instead of dropping bursts; Aether scanning accepts an old core's combined endpoint/acceptance line
+- DNS and routing: the default remote DNS is the bare-IP `https://1.1.1.1/dns-query`; user DNS host entries accept IPv6 values, trim whitespace and drop incomplete entries; DNS server lists are trimmed and validated before use; IP literals are skipped during bootstrap; the compact `geoip-only-cn-private.dat` rewrite happens only when that file is installed and contains the requested code; per-app proxy in proxy mode stops with a reason when no installed app can be proxied instead of becoming a full-device VPN, and no longer lists ArasClient itself
+- Root mode: SOCKS credentials with single quotes are escaped in the hev-socks5-tunnel YAML, and IPv6 DNS redirect rules target an IPv6 resolver instead of an IPv4 address that ip6tables rejects
+- Formats and editors: Aether gateway fields are validated as IPv4/IPv6 with a port (and a two-hop tunnel requires both different endpoints); link query parsing keeps `=` inside values and bare flags; VLESS profiles always carry an explicit encryption value; Hysteria2 profiles always get the TLS block the core requires and Sing-box imports keep its server name and insecure flag; IKEv2 now requires Android 11 or newer
+- Backup, export and assets: import files are read and copied with hard byte limits, oversized files are refused and partial targets removed, and the `.arasc` password buffer is cleared after use; export busy state clears when the file picker is dismissed; picked asset file names are reduced to one safe path component and invalid asset remarks are rejected; opening `.arasc` files works from providers that report a host
+- Process and storage cleanup: deleting a profile clears its raw custom payload and export-protection record, and removing a subscription clears them for every member; starting a multi-hop chain rolls back helpers that already started when a later hop fails; stale Aether and Mieru reaping matches the full owner environment entry so a pid prefix never matches another process; process helpers fall back cleanly on Android 7
+- Network handovers ignore loss and capability callbacks from a replaced network, keep the new upstream on make-before-break switches, and cancel a pending reload when the new network is lost
+
+### Fixed
+- ZIP extraction rejects path traversal entries, enforces entry count and total size limits, creates missing nested directories, and no longer removes an existing non-file target when archiving fails; WebDAV downloads and backup restore use the same bounded archive copy
+- DNS-over-HTTPS replies are read with a hard 65,535-byte limit before buffering
+- The QR scanner no longer binds the camera after its preview has been disposed
+- WebDAV passwords and password settings dialogs are masked
+- The quick-connect workflow flag is reset after a finished run, and the widget and quick-settings tile read session state consistently
+- Version comparison in the update checker uses arbitrary-precision numbers so date-like version tags cannot overflow
+
+### Under the hood
+- Version 2.0.0 (2000)
+- Updated `libpsiphon-tunnel-core.so` and `liblyrebird.so` to the Aether 2.5.4 release builds (same pinned commits `83aa73b9` and `fc105a03`, Go 1.26.12), refreshed the bundled Psiphon server list (published 2026-12-28, 428 servers) and pointed its source at the dual-stack S3 endpoint
+- Added unit tests for bounded input, ZIP safety, daemon reachability, environment entry matching, asset file names, upstream network tracking, DNS bootstrap and wire validation, per-app proxy rules and view model, root-mode config and DNS rules, search scope, group selection and version comparison
+
 ## 1.9.7
 
 Rebuilt the bundled xray core on patterniha xray-core v26.12.27 with fresh geo data.

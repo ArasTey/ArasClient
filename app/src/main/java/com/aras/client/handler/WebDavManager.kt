@@ -2,7 +2,9 @@ package com.aras.client.handler
 
 import com.aras.client.AppConfig
 import com.aras.client.dto.entities.WebDavConfig
+import com.aras.client.util.BoundedInput
 import com.aras.client.util.LogUtil
+import com.aras.client.util.ZipUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Credentials
@@ -97,11 +99,16 @@ object WebDavManager {
                     return@withContext false
                 }
 
-                resp.body.byteStream().use { input ->
+                val copied = resp.body.byteStream().use { input ->
                     destFile.parentFile?.mkdirs()
                     FileOutputStream(destFile).use { fos ->
-                        input.copyTo(fos)
+                        BoundedInput.copyTo(input, fos, ZipUtil.MAX_ARCHIVE_BYTES)
                     }
+                }
+                if (!copied) {
+                    destFile.delete()
+                    LogUtil.w(AppConfig.TAG, "WebDAV download exceeds the archive size limit: $remote")
+                    return@withContext false
                 }
 
                 LogUtil.i(AppConfig.TAG, "WebDAV download success: $remote")

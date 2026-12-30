@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,6 +47,7 @@ import com.aras.client.ui.compose.AppTopBar
 import com.aras.client.ui.compose.DeleteConfirmDialog
 import com.aras.client.ui.compose.FormActionButton
 import com.aras.client.ui.compose.FormDropdownField
+import com.aras.client.ui.compose.FormSection
 import com.aras.client.ui.compose.FormTextField
 import com.aras.client.ui.compose.GlassBackground
 import com.aras.client.ui.compose.LocalGlassPalette
@@ -117,23 +117,27 @@ abstract class BaseServerActivity : BaseComponentActivity() {
     protected fun CommonBasicFields(
         state: ServerUiState
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            FormTextField(
-                stringResource(R.string.server_lab_remarks),
-                state.remarks,
-                { state.remarks = it }
-            )
-            FormTextField(
-                stringResource(R.string.server_lab_address),
-                state.address,
-                { state.address = it }
-            )
-            FormTextField(
-                stringResource(R.string.server_lab_port),
-                state.port,
-                { state.port = it },
-                keyboardType = KeyboardType.Number
-            )
+        FormSection(title = stringResource(R.string.server_section_basic)) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                FormTextField(
+                    stringResource(R.string.server_lab_remarks),
+                    state.remarks,
+                    { state.remarks = it }
+                )
+                if (!state.configType.isCarrierOnly) {
+                    FormTextField(
+                        stringResource(R.string.server_lab_address),
+                        state.address,
+                        { state.address = it }
+                    )
+                    FormTextField(
+                        stringResource(R.string.server_lab_port),
+                        state.port,
+                        { state.port = it },
+                        keyboardType = KeyboardType.Number
+                    )
+                }
+            }
         }
     }
 
@@ -142,7 +146,8 @@ abstract class BaseServerActivity : BaseComponentActivity() {
         state: ServerUiState,
         options: FieldOptions
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FormSection(title = stringResource(R.string.aether_group_transport)) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             FormDropdownField(
                 stringResource(R.string.server_lab_network),
                 state.network,
@@ -283,6 +288,7 @@ abstract class BaseServerActivity : BaseComponentActivity() {
                 )
             }
         }
+        }
     }
 
     /** dialMode goes to streamSettings.sockopt, so every protocol offers it. */
@@ -306,7 +312,8 @@ abstract class BaseServerActivity : BaseComponentActivity() {
         buildProfileItem: () -> ProfileItem
     ) {
         val context = LocalContext.current
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FormSection(title = stringResource(R.string.server_section_security)) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             FormDropdownField(
                 stringResource(R.string.server_lab_stream_security),
                 state.streamSecurity,
@@ -425,6 +432,7 @@ abstract class BaseServerActivity : BaseComponentActivity() {
                     { state.mldsa65Verify = it }
                 )
             }
+        }
         }
     }
 

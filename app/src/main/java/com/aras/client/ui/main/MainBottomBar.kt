@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -57,7 +56,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aras.client.R
-import com.aras.client.ui.compose.CardCornerRadius
 import com.aras.client.ui.compose.GlassMaterial
 import com.aras.client.ui.compose.liquidCardRadius
 import com.aras.client.ui.compose.GlassPalette
@@ -117,6 +115,9 @@ fun MainBottomBar(
     // region beside/below it stays transparent so the Scaffold background shows through,
     // and the list is clipped above the bar (see MainScreen) so nothing scrolls into it.
     val panelFill = MaterialTheme.colorScheme.surfaceContainerLow
+    val liquid = palette.isLiquid
+    // One surface card in both modes, sharing the standard card corners so
+    // Glass and Normal keep the same corner profile; only the material differs.
     val panelShape = appCardShape(liquidCardRadius())
 
     Box(
@@ -131,8 +132,8 @@ fun MainBottomBar(
                 .appGlassPanel(
                     palette = palette,
                     shape = panelShape,
-                    material = GlassMaterial.Dark,
-                    elevation = 10.dp,
+                    material = if (liquid) GlassMaterial.Regular else GlassMaterial.Dark,
+                    elevation = if (liquid) 8.dp else 10.dp,
                     fill = panelFill,
                     borderColor = Color.Transparent,
                     borderWidth = 0.dp
@@ -158,27 +159,52 @@ fun MainBottomBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 64.dp)
-                    .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                    .heightIn(min = if (liquid) 72.dp else 64.dp)
+                    .padding(
+                        start = if (liquid) 18.dp else 14.dp,
+                        end = if (liquid) 10.dp else 8.dp,
+                        top = 8.dp,
+                        bottom = 8.dp,
+                    ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .background(palette.hairline),
-                    contentAlignment = Alignment.Center
-                ) {
+                if (liquid) {
+                    // Status dot with a soft same-hue halo, as in the mockup.
                     Box(
                         modifier = Modifier
-                            .size(11.dp)
+                            .size(19.dp)
                             .clip(CircleShape)
-                            .background(
-                                dotColor.copy(alpha = if (isConnecting) connectingAlpha else 1f)
-                            )
-                    )
+                            .background(dotColor.copy(alpha = 0.18f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(11.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    dotColor.copy(alpha = if (isConnecting) connectingAlpha else 1f)
+                                )
+                        )
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .background(palette.hairline),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(11.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    dotColor.copy(alpha = if (isConnecting) connectingAlpha else 1f)
+                                )
+                        )
+                    }
                 }
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(if (liquid) 12.dp else 10.dp))
                 Column(Modifier.weight(1f)) {
                     FittingBarText(
                         text = displayText,
@@ -186,7 +212,7 @@ fun MainBottomBar(
                             fontWeight = FontWeight.SemiBold
                         ),
                         color = MaterialTheme.colorScheme.onSurface,
-                        maxFontSize = 12f,
+                        maxFontSize = if (liquid) 15f else 12f,
                         minFontSize = 8f,
                         modifier = Modifier.semantics { contentDescription = displayText }
                     )
@@ -203,7 +229,7 @@ fun MainBottomBar(
                                     text = subtitle,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxFontSize = 10.5f,
+                                    maxFontSize = if (liquid) 11.5f else 10.5f,
                                     minFontSize = 7.5f,
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
@@ -239,12 +265,28 @@ fun MainBottomBar(
                 if (showSmartConnect) {
                     Box(
                         modifier = Modifier
-                            .size(if (isTv) 46.dp else 40.dp)
-                            .clip(CircleShape)
-                            .background(palette.chipFill)
+                            .size(if (isTv) 46.dp else if (liquid) 42.dp else 40.dp)
                             .then(
-                                if (palette.isLiquid) Modifier.border(0.9.dp, palette.accent.copy(alpha = 0.42f), CircleShape)
-                                else Modifier.border(0.8.dp, palette.accent.copy(alpha = 0.20f), CircleShape)
+                                if (liquid) {
+                                    // Plain tinted puck inside the capsule: no second
+                                    // blur layer, just a soft halo ring and blue ink.
+                                    Modifier
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (palette.isDark) Color(0x2658ACFF)
+                                            else Color(0x1A0A7CFF)
+                                        )
+                                        .border(
+                                            0.8.dp,
+                                            palette.accent.copy(alpha = if (palette.isDark) 0.26f else 0.18f),
+                                            CircleShape
+                                        )
+                                } else {
+                                    Modifier
+                                        .clip(CircleShape)
+                                        .background(palette.chipFill)
+                                        .border(0.8.dp, palette.accent.copy(alpha = 0.20f), CircleShape)
+                                }
                             )
                             .tvFocusRing(CircleShape, width = 2.5.dp, focusScale = 1.06f)
                             .clickable(onClick = { onAction(MainAction.SmartConnect) }),
@@ -253,11 +295,11 @@ fun MainBottomBar(
                         Icon(
                             painter = painterResource(R.drawable.ic_smart_connect_24dp),
                             contentDescription = stringResource(R.string.title_smart_connect),
-                            tint = palette.accent,
-                            modifier = Modifier.size(if (isTv) 24.dp else 21.dp)
+                            tint = palette.sky,
+                            modifier = Modifier.size(if (isTv) 24.dp else if (liquid) 22.dp else 21.dp)
                         )
                     }
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(if (liquid) 10.dp else 8.dp))
                 }
 
                 Box {

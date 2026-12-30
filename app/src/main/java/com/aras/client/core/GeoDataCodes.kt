@@ -15,7 +15,9 @@ import java.io.File
  */
 object GeoDataCodes {
 
-    private val cache = HashMap<String, Set<String>?>()
+    private data class CachedCodes(val stamp: String, val codes: Set<String>?)
+
+    private val cache = HashMap<String, CachedCodes>()
 
     /**
      * Codes in [fileName], or null when the file is missing or unreadable —
@@ -26,8 +28,12 @@ object GeoDataCodes {
         val file = File(Utils.userAssetPath(context), fileName)
         if (!file.isFile) return null
 
-        val key = "${file.absolutePath}|${file.length()}|${file.lastModified()}"
-        if (cache.containsKey(key)) return cache[key]
+        // One slot per file: a config build asks for geosite, geoip and the compact
+        // ext file for every rule, so a single-entry cache reparsed all three files
+        // on every rule instead of once per build.
+        val path = file.absolutePath
+        val stamp = "${file.length()}|${file.lastModified()}"
+        cache[path]?.takeIf { it.stamp == stamp }?.let { return it.codes }
 
         val codes = try {
             parse(file.readBytes())
@@ -35,9 +41,7 @@ object GeoDataCodes {
             LogUtil.e(AppConfig.TAG, "Failed to read geo codes from $fileName", e)
             null
         }
-        // A replaced file changes the key; keep only the current file's answer.
-        cache.clear()
-        cache[key] = codes
+        cache[path] = CachedCodes(stamp, codes)
         return codes
     }
 
@@ -48,6 +52,27 @@ object GeoDataCodes {
     /** Drops `geoip:` entries the installed geoip.dat does not carry. */
     fun keepAvailableGeoip(entries: List<String>?, available: Set<String>?): List<String>? =
         keepAvailable(entries, "geoip:", available)
+
+    /**
+     * Rewrites `geoip:cn` / `geoip:private` to the compact ext file, but only for
+     * codes the installed ext file carries. A missing or older file leaves the
+     * plain `geoip:` entry alone: the core refuses to start rather than fall back.
+     */
+    fun rewriteGeoipToExt(entries: List<String>?, extCodes: Set<String>?): List<String>? {
+        if (entries.isNullOrEmpty()) return entries
+        return entries.map { entry ->
+            val code = when (entry) {
+                AppConfig.GEOIP_CN -> "cn"
+                AppConfig.GEOIP_PRIVATE -> "private"
+                else -> null
+            }
+            if (code != null && extCodes != null && code in extCodes) {
+                "ext:${AppConfig.GEOIP_ONLY_CN_PRIVATE_DAT}:$code"
+            } else {
+                entry
+            }
+        }
+    }
 
     private fun keepAvailable(entries: List<String>?, prefix: String, available: Set<String>?): List<String>? {
         if (entries.isNullOrEmpty() || available == null) return entries

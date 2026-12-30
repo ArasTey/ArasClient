@@ -22,6 +22,7 @@ import com.aras.client.enums.AetherScanMode
 import com.aras.client.enums.AetherTransport
 import com.aras.client.enums.EConfigType
 import com.aras.client.fmt.AetherFmt
+import com.aras.client.util.ProcessCompat
 import com.aras.client.util.Utils
 import com.aras.client.util.LogUtil
 import java.io.File
@@ -851,7 +852,7 @@ object AetherCoreManager {
         override fun close() {
             destroy()
             try {
-                process.waitFor(2, TimeUnit.SECONDS)
+                ProcessCompat.waitFor(process, 2, TimeUnit.SECONDS)
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
             }
@@ -919,7 +920,7 @@ object AetherCoreManager {
                 return TransientSession(port, process)
             }
             val alive = try {
-                process.isAlive
+                ProcessCompat.isAlive(process)
             } catch (_: IllegalStateException) {
                 false
             }
@@ -1231,7 +1232,7 @@ object AetherCoreManager {
             // A quieter core never writes the ready word; the listener alone decides then.
             if (socksAnswers.answers(target.port) && (!needsWord || !wearsInfo || target.wordSeen)) return true
             val alive = try {
-                target.process.isAlive
+                ProcessCompat.isAlive(target.process)
             } catch (_: IllegalStateException) {
                 false
             }
@@ -1303,8 +1304,9 @@ object AetherCoreManager {
                     if (pid == mine) return@forEach
                     val environ = runCatching { File(dir, "environ").readBytes() }.getOrNull()
                         ?: return@forEach
-                    val env = environ.toString(Charsets.ISO_8859_1)
-                    if (!env.contains("$OWNER_ENV=$mine")) return@forEach
+                    if (!ProcessCompat.hasEnvironmentEntry(environ, "$OWNER_ENV=$mine")) {
+                        return@forEach
+                    }
                     LogUtil.w(AppConfig.TAG, "AetherCore: reaping core left behind in pid $pid")
                     runCatching {
                         android.os.Process.killProcess(pid)
@@ -1317,7 +1319,7 @@ object AetherCoreManager {
 
     /** The core of the running session, or null without one still alive. */
     fun running(): AetherCore? =
-        session?.takeIf { try { it.process.isAlive } catch (_: IllegalStateException) { false } && probe(it.port) }?.core
+        session?.takeIf { ProcessCompat.isAlive(it.process) && probe(it.port) }?.core
 
     fun stop() {
         val current = session
@@ -1325,7 +1327,7 @@ object AetherCoreManager {
         current?.let {
             runCatching { it.process.destroy() }
             try {
-                it.process.waitFor(2, TimeUnit.SECONDS)
+                ProcessCompat.waitFor(it.process, 2, TimeUnit.SECONDS)
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
             }

@@ -49,14 +49,14 @@ import com.aras.client.R
 import com.aras.client.dto.entities.SubscriptionItem
 import com.aras.client.extension.withLatinDigits
 import com.aras.client.handler.MmkvManager
-import com.aras.client.ui.compose.CardCornerRadius
 import com.aras.client.ui.compose.LocalGlassPalette
 import com.aras.client.ui.compose.LocalTvMode
 import com.aras.client.ui.compose.GlassMaterial
-import com.aras.client.ui.compose.SquircleShape
 import com.aras.client.ui.compose.liquidCardRadius
 import com.aras.client.ui.compose.appCardShape
 import com.aras.client.ui.compose.appGlassPanel
+import com.aras.client.ui.compose.liquidGlass
+import com.aras.client.ui.compose.matteSurface
 import com.aras.client.ui.compose.tvFocusRing
 import com.aras.client.util.JalaliDate
 import com.aras.client.util.Utils
@@ -159,92 +159,108 @@ fun SubscriptionInfoBar(
     // would move the whole bar on every tap.
     val framed = hasAnnouncement || hasInfo
     val palette = LocalGlassPalette.current
+    val actions: @Composable () -> Unit = {
+        SubscriptionActions(
+            groupId = groupId,
+            supportUrl = supportUrl,
+            webPageUrl = webPageUrl,
+            onEdit = onEditSubscription.takeUnless { isProtectedSubscription },
+            onUpdate = onUpdateSubscription,
+            onPing = onPingSubscription,
+            // The gauge turns into a stop button while its own round runs:
+            // a tap then cancels the ping instead of restarting it.
+            onCancelPing = onCancelPingSubscription,
+            pinging = onCancelPingSubscription != null &&
+                    uiState.pingTargetGroupId == groupId && uiState.isTesting,
+            onSort = onSortSubscription,
+            onRemove = onRemoveSubscription.takeUnless { isProtectedSubscription },
+            onCopy = onCopySubscriptionUrl.takeUnless { isProtectedSubscription },
+            hasAnnouncement = hasAnnouncement,
+            // The banner can be raised by the creator message alone, so the
+            // toggle must follow what is actually on screen, not the announce
+            // header — otherwise the icon reads "off" while the text is shown.
+            announcementVisible = bannerText != null,
+            onToggleAnnouncement = if (hasAnnouncement) {
+                {
+                    showAnnouncement = !showAnnouncement
+                    MmkvManager.encodeSettings(
+                        AppConfig.PREF_SHOW_SUB_ANNOUNCEMENT,
+                        showAnnouncement
+                    )
+                }
+            } else null,
+            // The actions always span the full width and spread evenly, so the
+            // gap between icons grows when there are few and tightens when
+            // there are many; the pill only differs in drawing its own chrome.
+            modifier = Modifier,
+            compact = !framed
+        )
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = if (palette.isLiquid) 12.dp else 14.dp, vertical = 4.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(
-                    if (framed) {
-                        Modifier.appGlassPanel(
-                            palette = palette,
-                            shape = appCardShape(liquidCardRadius()),
-                            material = GlassMaterial.Regular,
-                            elevation = 3.dp
-                        )
-                    } else {
-                        Modifier
-                    }
-                )
-                .padding(
-                    start = if (framed) 8.dp else 2.dp,
-                    end = if (framed) 8.dp else 2.dp,
-                    top = if (framed) 6.dp else 3.dp,
-                    bottom = if (framed) 4.dp else 1.dp
-                ),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            AnimatedVisibility(visible = bannerText != null) {
-                bannerText?.let { text ->
-                    // The subtitle only makes sense when the banner headline is the
-                    // announcement; a banner raised by the creator message alone
-                    // would otherwise repeat itself.
-                    AnnouncementBanner(
-                        text = text,
-                        creatorMessage = if (text == announcement) creatorMessage else null
+        if (framed) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (palette.isLiquid) {
+                            // Content card: plain matte panel; the toolbar below
+                            // is its own glass capsule.
+                            Modifier.matteSurface(
+                                palette = palette,
+                                shape = appCardShape(liquidCardRadius()),
+                                elevation = 8.dp,
+                            )
+                        } else {
+                            Modifier.appGlassPanel(
+                                palette = palette,
+                                shape = appCardShape(liquidCardRadius()),
+                                material = GlassMaterial.Regular,
+                                elevation = 3.dp
+                            )
+                        }
                     )
+                    .padding(
+                        start = if (palette.isLiquid) 10.dp else 8.dp,
+                        end = if (palette.isLiquid) 10.dp else 8.dp,
+                        top = if (palette.isLiquid) 8.dp else 6.dp,
+                        bottom = if (palette.isLiquid) 8.dp else 4.dp
+                    ),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                AnimatedVisibility(visible = bannerText != null) {
+                    bannerText?.let { text ->
+                        // The subtitle only makes sense when the banner headline is the
+                        // announcement; a banner raised by the creator message alone
+                        // would otherwise repeat itself.
+                        AnnouncementBanner(
+                            text = text,
+                            creatorMessage = if (text == announcement) creatorMessage else null
+                        )
+                    }
+                }
+                if (hasInfo) TrafficExpiryBar(current)
+                if (!palette.isLiquid) {
+                    if (bannerText != null || hasInfo) {
+                        Spacer(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(palette.hairline)
+                        )
+                    }
+                    actions()
                 }
             }
-            if (hasInfo) TrafficExpiryBar(current)
-            if (bannerText != null || hasInfo) {
-                Spacer(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(
-                            if (palette.isLiquid) palette.hairline.copy(alpha = 0.07f)
-                            else palette.hairline
-                        )
-                )
-            }
-            SubscriptionActions(
-                groupId = groupId,
-                supportUrl = supportUrl,
-                webPageUrl = webPageUrl,
-                onEdit = onEditSubscription.takeUnless { isProtectedSubscription },
-                onUpdate = onUpdateSubscription,
-                onPing = onPingSubscription,
-                // The gauge turns into a stop button while its own round runs:
-                // a tap then cancels the ping instead of restarting it.
-                onCancelPing = onCancelPingSubscription,
-                pinging = onCancelPingSubscription != null &&
-                        uiState.pingTargetGroupId == groupId && uiState.isTesting,
-                onSort = onSortSubscription,
-                onRemove = onRemoveSubscription.takeUnless { isProtectedSubscription },
-                onCopy = onCopySubscriptionUrl.takeUnless { isProtectedSubscription },
-                hasAnnouncement = hasAnnouncement,
-                // The banner can be raised by the creator message alone, so the
-                // toggle must follow what is actually on screen, not the announce
-                // header — otherwise the icon reads "off" while the text is shown.
-                announcementVisible = bannerText != null,
-                onToggleAnnouncement = if (hasAnnouncement) {
-                    {
-                        showAnnouncement = !showAnnouncement
-                        MmkvManager.encodeSettings(
-                            AppConfig.PREF_SHOW_SUB_ANNOUNCEMENT,
-                            showAnnouncement
-                        )
-                    }
-                } else null,
-                // The actions always span the full width and spread evenly, so the
-                // gap between icons grows when there are few and tightens when
-                // there are many; the pill only differs in drawing its own chrome.
-                modifier = Modifier,
-                compact = !framed
-            )
+        }
+        if (palette.isLiquid) {
+            if (framed) Spacer(Modifier.height(8.dp))
+            actions()
+        } else if (!framed) {
+            actions()
         }
     }
 }
@@ -271,17 +287,27 @@ private fun SubscriptionActions(
     var deleteStage by remember(groupId) { mutableStateOf(0) }
     val context = LocalContext.current
     val palette = LocalGlassPalette.current
-    val editGreen = palette.pingGood
+    val liquid = palette.isLiquid
+    val quietInk = MaterialTheme.colorScheme.onSurfaceVariant
+    // Edit is the one accent action; every other quiet glyph uses neutral ink,
+    // with amber for ping and red for delete. Support keeps its own blue only
+    // outside the liquid system.
+    val editTint = if (liquid) palette.accent else palette.pingGood
+    val neutralTint = if (liquid) quietInk else palette.accent
     val pingAmber = palette.amber
     // Deliberately bluer than the accent, so support never reads as the same
     // action as its neighbours.
-    val supportBlue = if (palette.isDark) Color(0xFF7FA8FF) else Color(0xFF2F6FE4)
+    val supportBlue = if (liquid) quietInk else if (palette.isDark) Color(0xFF7FA8FF) else Color(0xFF2F6FE4)
+    val toolbarShape = appCardShape(liquidCardRadius())
     Row(
         modifier = modifier
             .fillMaxWidth()
             .then(
-                if (compact) {
-                    Modifier.appGlassPanel(
+                when {
+                    liquid -> Modifier
+                        .liquidGlass(palette, GlassMaterial.Regular, toolbarShape, elevation = 4.dp)
+                        .padding(horizontal = 5.dp, vertical = 4.dp)
+                    compact -> Modifier.appGlassPanel(
                         palette = palette,
                         shape = appCardShape(liquidCardRadius()),
                         material = GlassMaterial.Regular,
@@ -289,18 +315,17 @@ private fun SubscriptionActions(
                         fill = if (palette.isDark) Color(0x1FCFE9F5) else Color(0xC9F7FCFF),
                         borderColor = if (palette.isDark) Color(0x3DCFE9F5) else Color(0xE0FFFFFF)
                     ).padding(horizontal = 4.dp, vertical = 1.dp)
-                } else {
-                    Modifier
+                    else -> Modifier
                 }
             ),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
         onEdit?.let {
-            SubBarAction(R.drawable.ic_edit_24dp, R.string.acc_edit, tint = editGreen, onClick = it)
+            SubBarAction(R.drawable.ic_edit_24dp, R.string.acc_edit, tint = editTint, onClick = it)
         }
         onUpdate?.let {
-            SubBarAction(R.drawable.ic_check_update_24dp, R.string.sub_bar_update, tint = palette.accent, onClick = it)
+            SubBarAction(R.drawable.ic_check_update_24dp, R.string.sub_bar_update, tint = neutralTint, onClick = it)
         }
         onPing?.let {
             if (pinging && onCancelPing != null) {
@@ -315,10 +340,10 @@ private fun SubscriptionActions(
             }
         }
         onSort?.let {
-            SubBarAction(R.drawable.ic_outline_filter_alt_24, R.string.title_sort_by_test_results, tint = palette.accent, onClick = it)
+            SubBarAction(R.drawable.ic_outline_filter_alt_24, R.string.title_sort_by_test_results, tint = neutralTint, onClick = it)
         }
         onCopy?.let {
-            SubBarAction(R.drawable.ic_copy, R.string.share_method_clipboard, tint = palette.accent, onClick = it)
+            SubBarAction(R.drawable.ic_copy, R.string.share_method_clipboard, tint = neutralTint, onClick = it)
         }
         // Only a subscription that has an announcement gets the switch: there is
         // nothing to show or hide otherwise.
@@ -345,8 +370,16 @@ private fun SubscriptionActions(
             SubBarAction(
                 R.drawable.ic_about_24dp,
                 R.string.sub_info_open_page,
-                tint = palette.accent,
+                tint = neutralTint,
                 onClick = { Utils.openUri(context, url) },
+            )
+        }
+        if (liquid && onRemove != null) {
+            Box(
+                Modifier
+                    .width(1.dp)
+                    .height(18.dp)
+                    .background(palette.hairline)
             )
         }
         onRemove?.let {
@@ -469,14 +502,13 @@ private fun SubBarAction(
 @Composable
 private fun AnnouncementBanner(text: String, creatorMessage: String?) {
     val palette = LocalGlassPalette.current
-    val shape = RoundedCornerShape(if (palette.isLiquid) 13.dp else 10.dp)
-    // On the liquid-glass panel the title row sits in a quiet slate band of the
-    // same glass family (no accent tint, no outline), like the mockup; every
-    // other theme keeps its tinted announcement pill.
+    val shape = RoundedCornerShape(10.dp)
+    // On the liquid matte panel the announcement sits in a quiet tinted band
+    // that follows the appearance; every other theme keeps its accent pill.
     val chrome = if (palette.isLiquid) {
         Modifier
             .clip(shape)
-            .background(Color(0xE6212639))
+            .background(if (palette.isDark) Color(0x1AFFFFFF) else Color(0x0D16284D))
     } else {
         Modifier
             .clip(shape)

@@ -32,7 +32,7 @@ class NetworkMonitor(
         const val HANDOVER_DEBOUNCE_MS = 1000L
     }
 
-    private var upstream: Network? = null
+    private val upstream = UpstreamTracker()
     private var handoverJob: Job? = null
     private var registered = false
 
@@ -55,21 +55,24 @@ class NetworkMonitor(
 
     private val callback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
-            val previous = upstream
-            upstream = network
+            val handover = upstream.available(network)
             onUnderlyingNetworksChanged(arrayOf(network))
-            if (previous != null && previous != network) {
+            if (handover) {
                 scheduleHandover(network)
             }
         }
 
         override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
-            // it's a good idea to refresh capabilities
+            if (!upstream.isCurrent(network)) return
             onUnderlyingNetworksChanged(arrayOf(network))
         }
 
         override fun onLost(network: Network) {
-            onUnderlyingNetworksChanged(null)
+            if (upstream.lost(network)) {
+                handoverJob?.cancel()
+                handoverJob = null
+                onUnderlyingNetworksChanged(null)
+            }
         }
     }
 
@@ -92,7 +95,7 @@ class NetworkMonitor(
     fun unregister() {
         handoverJob?.cancel()
         handoverJob = null
-        upstream = null
+        upstream.clear()
         if (!registered) return
         registered = false
         try {
@@ -115,5 +118,34 @@ class NetworkMonitor(
                 LogUtil.e(AppConfig.TAG, "NetworkMonitor: Failed to handle upstream change", e)
             }
         }
+    }
+}
+
+/**
+ * Tracks which network currently carries the tunnel. A make-before-break handover
+ * announces the replacement before the old network is lost, so stale callbacks for
+ * the old network must not overwrite the new upstream.
+ */
+internal class UpstreamTracker {
+    private var current: Network? = null
+
+    /** Records [network] as upstream and reports whether it replaced a different one. */
+    fun available(network: Network): Boolean {
+        val previous = current
+        current = network
+        return previous != null && previous != network
+    }
+
+    fun isCurrent(network: Network): Boolean = current == network
+
+    /** Clears [network] when it is still the upstream; stale losses are ignored. */
+    fun lost(network: Network): Boolean {
+        if (current != network) return false
+        current = null
+        return true
+    }
+
+    fun clear() {
+        current = null
     }
 }

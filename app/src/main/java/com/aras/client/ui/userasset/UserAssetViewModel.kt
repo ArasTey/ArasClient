@@ -116,6 +116,7 @@ class UserAssetViewModel(application: Application) : BaseViewModel(application) 
         proxyUsername: String? = null,
         proxyPassword: String? = null
     ): Boolean {
+        if (!isLocalAssetFileName(item.remarks)) return false
         val targetTemp = File(extDir, item.remarks + "_temp")
         val target = File(extDir, item.remarks)
         try {
@@ -150,3 +151,13 @@ class UserAssetViewModel(application: Application) : BaseViewModel(application) 
 
 internal fun isLocalAssetFileName(name: String): Boolean =
     name.isNotBlank() && name != "." && name != ".." && name.none { it == '/' || it == '\\' || it == '\u0000' }
+
+/** The file name an asset picked from a document provider is stored under. */
+internal fun sanitizeAssetFileName(raw: String?): String {
+    val name = raw
+        ?.substringAfterLast('/')
+        ?.substringAfterLast('\\')
+        ?.trim()
+        .orEmpty()
+    return if (isLocalAssetFileName(name)) name else "asset"
+}

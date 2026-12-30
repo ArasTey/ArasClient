@@ -1,5 +1,6 @@
 package com.aras.client.core
 
+import com.aras.client.AppConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -80,5 +81,15 @@ class PingTimeoutTest {
         assertEquals(5000L, PingTimeout.DEFAULT_TIMEOUT_MS)
         val deadline = PingTimeout.Deadline { 0L }
         assertEquals(5000L, deadline.remainingMillis())
+    }
+
+    @Test
+    fun `standard mode timeouts cover the native delay and egress lookup`() {
+        // Native MeasureOutboundDelay allows 12 s; WithInfo follows with a 15 s egress lookup.
+        assertTrue(PingTimeout.DEFAULT_TIMEOUT_MS < 12_000L)
+        assertTrue(AppConfig.STANDARD_DELAY_TIMEOUT_MS >= 12_000L)
+        assertTrue(AppConfig.STANDARD_PING_TIMEOUT_MS >= 12_000L + 15_000L)
+        val deadline = PingTimeout.Deadline(AppConfig.STANDARD_PING_TIMEOUT_MS) { 0L }
+        assertEquals(AppConfig.STANDARD_PING_TIMEOUT_MS, deadline.remainingMillis())
     }
 }

@@ -169,8 +169,8 @@ which is why these are shipped rather than downloaded.
 |---|---|---|
 | `libgojni.so` | built from source in CI | all four |
 | `libaether.so` | `patterniha/aether` v2.5.4, checksum verified | arm64-v8a, armeabi-v7a, x86_64 |
-| `libpsiphon-tunnel-core.so` | `CluvexStudio/psiphon-tunnel-core` `83aa73b9` (Aether 2.5.4 pin) | arm64-v8a, armeabi-v7a, x86_64 |
-| `liblyrebird.so` | Tor `lyrebird` `fc105a03` (Aether 2.5.4 pin) | arm64-v8a, armeabi-v7a, x86_64 |
+| `libpsiphon-tunnel-core.so` | `CluvexStudio/psiphon-tunnel-core` `83aa73b9`, Aether 2.5.4 release build (Go 1.26.12) | arm64-v8a, armeabi-v7a, x86_64 |
+| `liblyrebird.so` | Tor `lyrebird` `fc105a03`, Aether 2.5.4 release build (Go 1.26.12) | arm64-v8a, armeabi-v7a, x86_64 |
 | `libmieru.so` | `enfein/mieru` v3.41.0 | arm64-v8a only |
 | `libhev-socks5-tunnel.so`, `libhevsockstun.so` | `heiher/hev-socks5-tunnel` 2.21.0 | all four |
 
@@ -184,7 +184,7 @@ zlib-compressed list from Psiphon. Its signature is verified against Psiphon's p
 
 ```bash
 curl -fsSL -o /tmp/list.dat \
-  https://s3.amazonaws.com//psiphon/web/mjr4-p23r-puwl/server_list_compressed
+  https://s3.dualstack.us-east-1.amazonaws.com/psiphon/web/mjr4-p23r-puwl/server_list_compressed
 shasum -a 256 /tmp/list.dat
 ```
 

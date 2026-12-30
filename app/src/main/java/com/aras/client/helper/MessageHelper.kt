@@ -69,8 +69,15 @@ object MessageHelper {
      * @param what The message identifier.
      * @param content The message content.
      */
-    fun sendMsg2UI(ctx: Context, what: Int, content: Serializable) {
-        sendMsg(ctx, AppConfig.BROADCAST_ACTION_ACTIVITY, what, content)
+    fun sendMsg2UI(
+        ctx: Context,
+        what: Int,
+        content: Serializable,
+        requestId: String = "",
+        delayMillis: Long? = null,
+        cancelled: Boolean = false,
+    ) {
+        sendMsg(ctx, AppConfig.BROADCAST_ACTION_ACTIVITY, what, content, requestId, delayMillis, cancelled)
     }
 
     /**
@@ -94,8 +101,18 @@ object MessageHelper {
                 }
 
                 AppConfig.MSG_MEASURE_CONFIG_CANCEL -> {
-                    // Do not wake up service just to cancel; stop only if it is already running.
-                    ctx.stopService(intent)
+                    if (message.requestId.isNotBlank()) {
+                        // Targeted cancel: the service stays alive for the other lane
+                        // and cancels only this request's workers.
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            ContextCompat.startForegroundService(ctx, intent)
+                        } else {
+                            ctx.startService(intent)
+                        }
+                    } else {
+                        // Global cancel: do not wake service just to cancel; stop only if running.
+                        ctx.stopService(intent)
+                    }
                 }
 
                 else -> {
@@ -169,9 +186,21 @@ object MessageHelper {
      * @param what The message identifier.
      * @param content The message content.
      */
-    private fun sendMsg(ctx: Context, action: String, what: Int, content: Serializable) {
+    private fun sendMsg(
+        ctx: Context,
+        action: String,
+        what: Int,
+        content: Serializable,
+        requestId: String = "",
+        delayMillis: Long? = null,
+        cancelled: Boolean = false,
+    ) {
         try {
-            ctx.sendBroadcast(messageIntent(action, what, content))
+            ctx.sendBroadcast(messageIntent(action, what, content).apply {
+                if (requestId.isNotBlank()) putExtra("requestId", requestId)
+                if (delayMillis != null) putExtra("delayMillis", delayMillis)
+                if (cancelled) putExtra("cancelled", true)
+            })
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "Failed to send message with action: $action", e)
         }

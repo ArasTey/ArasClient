@@ -66,6 +66,7 @@ interface MainDataSource : Closeable {
     suspend fun isDaemonReachable(): Boolean
     fun sendMsg2TestService(msg: TestServiceMessage)
     fun cancelAllPing()
+    fun cancelPingRequest(requestId: String)
     fun testCurrentServerRealPing()
 
     fun syncSubscriptions()

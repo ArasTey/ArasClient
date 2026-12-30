@@ -11,6 +11,7 @@ import com.aras.client.enums.EConfigType
 import com.aras.client.extension.toast
 import com.aras.client.ui.compose.FormDropdownField
 import com.aras.client.ui.compose.FormTextField
+import com.aras.client.ui.compose.FormSection
 
 class ServerVmessActivity : BaseServerActivity() {
 
@@ -34,7 +35,9 @@ class ServerVmessActivity : BaseServerActivity() {
             onSaveClick = { saveServer(uiState) }
         ) {
             CommonBasicFields(uiState)
-            VmessProtocolFields(uiState, securityOptions)
+            FormSection(title = stringResource(R.string.server_section_protocol)) {
+                VmessProtocolFields(uiState, securityOptions)
+            }
             CommonNetworkFields(uiState, options)
             CommonStreamSecurityFields(
                 state = uiState,

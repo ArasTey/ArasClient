@@ -1,6 +1,7 @@
 package com.aras.client.ui.server
 
 import android.os.Bundle
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -59,11 +60,10 @@ import com.aras.client.ui.compose.AppTopBar
 import com.aras.client.ui.compose.DeleteConfirmDialog
 import com.aras.client.ui.compose.FormDropdownField
 import com.aras.client.ui.compose.FormSectionHeader
+import com.aras.client.ui.compose.CardCornerRadius
 import com.aras.client.ui.compose.FormTextField
-import com.aras.client.ui.compose.GlassMaterial
 import com.aras.client.ui.compose.LocalGlassPalette
-import com.aras.client.ui.compose.SquircleShape
-import com.aras.client.ui.compose.liquidGlass
+import com.aras.client.ui.compose.primaryLens
 import com.aras.client.ui.compose.pressScale
 import com.aras.client.ui.compose.reorderableDragHandle
 import com.aras.client.ui.compose.verticalScrollbar
@@ -263,7 +263,7 @@ fun ProxyChainScreen(
                 memberKeys = memberKeys + UUID.randomUUID().toString()
             }
             if (palette.isLiquid) {
-                val shape = remember { SquircleShape(28.dp) }
+                val shape = remember { RoundedCornerShape(CardCornerRadius) }
                 val interactionSource = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
@@ -271,7 +271,7 @@ fun ProxyChainScreen(
                         .navigationBarsPadding()
                         .size(56.dp)
                         .pressScale(interactionSource, 0.94f)
-                        .liquidGlass(palette, GlassMaterial.Regular, shape, elevation = 3.dp)
+                        .primaryLens(palette, shape, elevation = 7.dp)
                         .clip(shape)
                         .clickable(
                             interactionSource = interactionSource,

@@ -544,4 +544,17 @@
     <string name="server_obfs_type">Obfs এর ধরন</string>
     <string name="server_lab_min_packet_size">সর্বনিম্ন প্যাকেট আকার (ঐচ্ছিক, ডিফল্ট 512)</string>
     <string name="server_lab_max_packet_size">সর্বোচ্চ প্যাকেট আকার (ঐচ্ছিক, ডিফল্ট 1200)</string>
+    <string name="aether_key_prompt_title">একটি WARP কী নেবেন?</string>
+    <string name="aether_key_prompt_message">এই Aether প্রোফাইলে এখনো কোনো WARP কী নেই। এখনই একটি নেবেন? কী নিবন্ধন করলে Cloudflare-এর API-তে যোগাযোগ করা হয় এবং ইন্টারনেট সংযোগ প্রয়োজন।</string>
+    <string name="aether_key_prompt_working_title">WARP কী নেওয়া হচ্ছে</string>
+    <string name="aether_key_prompt_working_message">Cloudflare-এ একটি নতুন কী নিবন্ধন করা হচ্ছে। এতে দুই মিনিট পর্যন্ত সময় লাগতে পারে।</string>
+    <string name="aether_key_prompt_approve">অনুমোদন</string>
+    <string name="aether_key_prompt_reject">প্রত্যাখ্যান</string>
+    <string name="custom_editor_lines">%1$d লাইন</string>
+    <string name="server_section_basic">সার্ভার</string>
+    <string name="server_section_protocol">প্রোটোকল</string>
+    <string name="server_section_security">স্ট্রিম নিরাপত্তা</string>
+    <string name="server_section_routing">রাউটিং</string>
+    <string name="server_section_connection">সংযোগ</string>
+    <string name="server_section_certificate">সার্টিফিকেট</string>
 </resources>

@@ -1,5 +1,6 @@
 package com.aras.client.ui.main
 
+import android.app.ActivityManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -27,10 +28,9 @@ import com.aras.client.handler.SubscriptionUpdater
 import com.aras.client.helper.MessageHelper
 import com.aras.client.util.LogUtil
 import com.aras.client.util.Utils
-import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
@@ -45,13 +45,12 @@ class MainRepository(
 
     private val closed = AtomicBoolean(false)
 
-    private val _mainServiceEvent = MutableSharedFlow<MainServiceEvent>(
-        replay = 0,
-        extraBufferCapacity = 64,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST
-    )
+    // Unbounded: every MeasureConfigSuccess carries a delay that Smart Connect
+    // needs for its round result, so a burst from a large subscription must
+    // queue instead of being dropped when the main thread is busy.
+    private val serviceEvents = Channel<MainServiceEvent>(Channel.UNLIMITED)
 
-    override val mainServiceEvent: SharedFlow<MainServiceEvent> = _mainServiceEvent.asSharedFlow()
+    override val mainServiceEvent: Flow<MainServiceEvent> = serviceEvents.receiveAsFlow()
 
     private val serviceReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -70,14 +69,19 @@ class MainRepository(
                     ?.let { MainServiceEvent.MeasureDelayResult(it) }
 
                 AppConfig.MSG_MEASURE_CONFIG_SUCCESS -> MainServiceEvent.MeasureConfigSuccess(
-                    safeIntent.getStringExtra("content").orEmpty()
+                    safeIntent.getStringExtra("content").orEmpty(),
+                    safeIntent.getStringExtra("requestId").orEmpty(),
+                    if (safeIntent.hasExtra("delayMillis")) safeIntent.getLongExtra("delayMillis", -1L) else null,
                 )
                 AppConfig.MSG_MEASURE_CONFIG_NOTIFY -> MainServiceEvent.MeasureConfigNotify(
-                    safeIntent.getStringExtra("content").orEmpty()
+                    safeIntent.getStringExtra("content").orEmpty(),
+                    safeIntent.getStringExtra("requestId").orEmpty(),
                 )
 
                 AppConfig.MSG_MEASURE_CONFIG_FINISH -> MainServiceEvent.MeasureConfigFinish(
-                    safeIntent.getStringExtra("content")
+                    safeIntent.getStringExtra("content"),
+                    safeIntent.getStringExtra("requestId").orEmpty(),
+                    safeIntent.getBooleanExtra("cancelled", false),
                 )
 
                 AppConfig.MSG_QUICK_CONNECT_STARTED -> MainServiceEvent.QuickConnectStarted
@@ -88,7 +92,7 @@ class MainRepository(
 
                 else -> null
             }
-            event?.let { _mainServiceEvent.tryEmit(it) }
+            event?.let { serviceEvents.trySend(it) }
         }
     }
 
@@ -114,6 +118,7 @@ class MainRepository(
         }.onFailure {
             LogUtil.e(AppConfig.TAG, "Failed to unregister main service receiver", it)
         }
+        serviceEvents.close()
     }
 
     override fun getSelectedSubscriptionId(): String =
@@ -242,13 +247,27 @@ class MainRepository(
     override fun sendMsg2Service(msgId: Int, content: String) =
         MessageHelper.sendMsg2Service(app, msgId, content)
 
-    override suspend fun isDaemonReachable(): Boolean = withTimeoutOrNull(4000L) {
-        suspendCancellableCoroutine { cont ->
-            MessageHelper.sendMsg2ServiceForResult(app, AppConfig.MSG_STATE_PROBE, "") { handled ->
-                if (cont.isActive) cont.resume(handled)
+    override suspend fun isDaemonReachable(): Boolean {
+        val probe = withTimeoutOrNull(DAEMON_PROBE_TIMEOUT_MS) {
+            suspendCancellableCoroutine { cont ->
+                MessageHelper.sendMsg2ServiceForResult(app, AppConfig.MSG_STATE_PROBE, "") { handled ->
+                    if (cont.isActive) cont.resume(handled)
+                }
             }
         }
-    } == true
+        return daemonReachability(probe) { isDaemonProcessAlive() }
+    }
+
+    private fun isDaemonProcessAlive(): Boolean {
+        return try {
+            val activityManager = app.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            val daemonProcess = app.packageName + DAEMON_PROCESS_SUFFIX
+            activityManager?.runningAppProcesses?.any { it.processName == daemonProcess } == true
+        } catch (e: Exception) {
+            LogUtil.w(AppConfig.TAG, "Failed to check daemon process: ${e.message}")
+            false
+        }
+    }
 
     override fun sendMsg2TestService(msg: TestServiceMessage) =
         MessageHelper.sendMsg2TestService(app, msg)
@@ -256,6 +275,16 @@ class MainRepository(
     override fun cancelAllPing() {
         sendMsg2TestService(
             TestServiceMessage(key = AppConfig.MSG_MEASURE_CONFIG_CANCEL)
+        )
+    }
+
+    override fun cancelPingRequest(requestId: String) {
+        if (requestId.isBlank()) return
+        sendMsg2TestService(
+            TestServiceMessage(
+                key = AppConfig.MSG_MEASURE_CONFIG_CANCEL,
+                requestId = requestId,
+            )
         )
     }
 
@@ -271,3 +300,21 @@ class MainRepository(
         SettingsManager.initAssets(app, app.assets)
     }
 }
+
+/**
+ * Decides whether the daemon is reachable from one ordered probe. A definitive
+ * answer stands on its own; the process table is consulted only when the probe
+ * timed out. A busy daemon main thread can miss the ordered-broadcast deadline on
+ * a slow device while the process — and the VPN it runs — is still alive, and
+ * treating that as unreachable made the UI report stopped while traffic kept
+ * flowing. A prompt "no receiver" answer is not a timeout and must stay false:
+ * cached components of a dead daemon process must not keep the UI believing it
+ * is up.
+ */
+internal fun daemonReachability(probe: Boolean?, processAlive: () -> Boolean): Boolean =
+    probe ?: processAlive()
+
+/** How long the ordered liveness probe waits for the daemon process to answer. */
+private const val DAEMON_PROBE_TIMEOUT_MS = 4000L
+/** The process that hosts CoreVpnService and the daemon receivers (see AndroidManifest.xml). */
+private const val DAEMON_PROCESS_SUFFIX = ":RunSoArasDaemon"

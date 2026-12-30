@@ -12,7 +12,6 @@ import com.aras.client.dto.ConnectionTestResult
 import com.aras.client.dto.GroupMapItem
 import com.aras.client.dto.LocateTarget
 import com.aras.client.dto.TestServiceMessage
-import com.aras.client.handler.ArasExportImportManager
 import com.aras.client.handler.FreeSubManager
 import com.aras.client.handler.MmkvManager
 import com.aras.client.handler.SubscriptionUpdater
@@ -21,7 +20,6 @@ import com.aras.client.dto.entities.ProfileItem
 import com.aras.client.dto.entities.ServersCache
 import com.aras.client.dto.entities.SubscriptionCache
 import com.aras.client.extension.isComplexType
-import com.aras.client.extension.matchesPattern
 import com.aras.client.extension.moveItem
 import com.aras.client.extension.withLatinDigits
 import com.aras.client.fmt.CustomFmt
@@ -54,7 +52,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
-import java.util.regex.PatternSyntaxException
+import java.util.UUID
 
 class MainViewModel(
     application: Application,
@@ -125,16 +123,19 @@ class MainViewModel(
     private var connectRequestedAt = 0L
 
     /**
-     * A stop was asked for while the start was still in flight but the daemon had not
-     * created its service yet, so the broadcast went nowhere. If the session comes up
-     * anyway, it is taken down at that point instead of connecting against the user.
+     * A stop was asked for while the start was still in flight. A start can report
+     * success on more than one broadcast, so this stays armed until the daemon reports
+     * an idle or stopped session: every running broadcast from the cancelled start is
+     * swallowed and the stop is re-sent once a service is there to hear it.
      */
     private var cancelRequested = false
+    private var cancelStopResent = false
 
     /** The UI asked for a start; stay "connecting" until the daemon reports how it went. */
     fun onConnectRequested() {
         connectTimeoutJob?.cancel()
         cancelRequested = false
+        cancelStopResent = false
         connectRequestedAt = SystemClock.elapsedRealtime()
         _uiState.update { it.copy(isConnecting = true) }
         // Safety net only: success, failure and an explicit stop all clear the flag long
@@ -149,19 +150,27 @@ class MainViewModel(
     fun onConnectCancelled() {
         connectTimeoutJob?.cancel()
         cancelRequested = true
+        cancelStopResent = false
         _uiState.update { it.copy(isConnecting = false) }
     }
 
     /**
-     * True when the session that just came up was cancelled before it got there. The
-     * stop is re-sent now that a service exists to hear it, and the UI never enters the
-     * connected state.
+     * True when a running session belongs to a start the user cancelled. The stop is
+     * re-sent once, the first time the daemon shows the session exists; the flag
+     * itself is cleared only by an idle, stopped or failed state.
      */
-    private fun retryCancelledStart(): Boolean {
+    private fun swallowCancelledStart(): Boolean {
         if (!cancelRequested) return false
-        cancelRequested = false
-        dataSource.sendMsg2Service(AppConfig.MSG_STATE_STOP, "")
+        if (!cancelStopResent) {
+            cancelStopResent = true
+            dataSource.sendMsg2Service(AppConfig.MSG_STATE_STOP, "")
+        }
         return true
+    }
+
+    private fun clearCancelledStart() {
+        cancelRequested = false
+        cancelStopResent = false
     }
 
     // ---------- Keyword filtering ----------
@@ -181,16 +190,25 @@ class MainViewModel(
     private var selectedGroupLoadJob: Job? = null
     private var reloadJob: Job? = null
 
-    // Round state and job ownership are confined to the main dispatcher.
-    private val testRounds = SmartConnectRoundTracker()
-    private var cancelledTestFinishPending = false
-    private var testPreparationJob: Job? = null
-    private var testFinishJob: Job? = null
+    // Test state and job ownership are confined to the main dispatcher.
+    // Real Delay and Smart Connect own separate trackers, jobs and UI fields so
+    // finishing/cancelling one lane can never invalidate or overwrite the other.
+    private val realDelayRounds = TestRoundTracker()
+    private val smartConnectRounds = TestRoundTracker()
+    private var realDelayFinishTail: Job? = null
+    private var smartConnectFinishJob: Job? = null
 
-    // Single-card pings run beside any round: each is its own worker in the test
-    // service, so tapping ten cards starts ten probes instead of queueing them.
-    private val soloTestGuids = mutableSetOf<String>()
-    private val soloTestGroupIds = mutableSetOf<String>()
+    // Single-card pings are Real Delay probes too. Each is its own worker in the
+    // test service, so tapping ten cards starts ten probes instead of queueing them.
+    private class SoloTestRequest(
+        val requestId: String,
+        val guid: String,
+        val groupId: String,
+    ) {
+        var dispatched: Boolean = false
+    }
+
+    private val soloTestRequests = mutableMapOf<String, SoloTestRequest>()
 
     private val initialPageReady = CompletableDeferred<Unit>()
     private var initializeStarted = false
@@ -262,17 +280,25 @@ class MainViewModel(
     private fun handleServiceEvent(event: MainServiceEvent) {
         when (event) {
             MainServiceEvent.StateRunning -> {
-                if (!retryCancelledStart()) updateRunningState(true, clearTestingText = false)
+                if (!swallowCancelledStart()) updateRunningState(true, clearTestingText = false)
             }
-            MainServiceEvent.StateNotRunning -> updateRunningState(false, clearTestingText = false)
+            MainServiceEvent.StateNotRunning -> {
+                clearCancelledStart()
+                updateRunningState(false, clearTestingText = false)
+            }
             MainServiceEvent.StateStartSuccess -> {
-                if (retryCancelledStart()) return
+                if (swallowCancelledStart()) return
                 toastSuccess(R.string.toast_services_success)
                 updateRunningState(true)
             }
 
             is MainServiceEvent.StateStartFailure -> {
-                cancelRequested = false
+                val wasCancelled = cancelRequested
+                clearCancelledStart()
+                if (wasCancelled) {
+                    updateRunningState(false)
+                    return
+                }
                 // The core rejects an invalid config with a specific reason; showing it
                 // beats a generic "failed to start". Kept short for a toast — the full
                 // text and the generated config are written to the log on failure.
@@ -286,10 +312,10 @@ class MainViewModel(
             }
 
             MainServiceEvent.StateStopSuccess -> {
-                cancelRequested = false
-                // A stop during a ping round must also end the round, or its finish
+                clearCancelledStart()
+                // A stop during a test round must also end both lanes, or a finish
                 // would re-post a "Testing" result over a stopped session.
-                if (uiState.value.isTesting) cancelAllPing()
+                if (hasActiveTests()) cancelAllPing()
                 updateRunningState(false)
             }
             is MainServiceEvent.MeasureDelayResult -> {
@@ -323,47 +349,101 @@ class MainViewModel(
 
             is MainServiceEvent.MeasureConfigSuccess -> {
                 if (event.guid.isBlank()) return
-                val round = testRounds.current
-                val inRound = round != null && round.dispatched && !round.finishing &&
-                    event.guid in round.candidates
-                val inSolo = event.guid in soloTestGuids
-                if (!inRound && !inSolo) return
+                val realRound = realDelayRounds.current
+                val realMatch = realRound != null &&
+                    realRound.requestId == event.requestId &&
+                    realRound.dispatched && !realRound.finishing &&
+                    event.guid in realRound.candidates
+                val smartRound = smartConnectRounds.current
+                val smartMatch = smartRound != null &&
+                    smartRound.requestId == event.requestId &&
+                    smartRound.dispatched && !smartRound.finishing &&
+                    event.guid in smartRound.candidates
+                val solo = soloTestRequests[event.requestId]?.takeIf { it.guid == event.guid }
+                if (!realMatch && !smartMatch && solo == null) return
                 // Incremental update: patch the single tested server into the live
                 // list instead of rebuilding the whole group cache. A full
                 // loadGroup(forceRefresh) per result re-decoded every profile once
                 // per ping — with a hundred configs that recomposed the list a
                 // hundred times mid-batch and showed up as dropped frames.
                 val aff = dataSource.decodeAffiliationInfo(event.guid)
-                // A result belongs to the profile's own tab and the All tab alike;
-                // patch every live list holding it so a finished probe shows up
-                // the moment it ends, not when the whole round is over.
-                groupPageFlows.values.forEach { flow ->
-                    flow.update { current ->
-                        current.map { cache ->
-                            if (cache.guid == event.guid) cache.copy(
-                                testDelayMillis = aff?.testDelayMillis ?: cache.testDelayMillis,
-                                testCountryCode = aff?.countryCode ?: cache.testCountryCode,
-                            ) else cache
+                val measured = event.delayMillis ?: aff?.testDelayMillis
+                if (realMatch) {
+                    realRound.pendingGuids.remove(event.guid)
+                    if (measured != null) realRound.results[event.guid] = measured
+                }
+                if (smartMatch) {
+                    smartRound.pendingGuids.remove(event.guid)
+                    if (measured != null) smartRound.results[event.guid] = measured
+                }
+                // Real Delay owns the shared persisted results. Smart Connect probes
+                // never write that store, so only a Real Delay result (batch or solo)
+                // patches the live lists; the Smart lane just updates its own state.
+                if (realMatch || solo != null) {
+                    // A result belongs to the profile's own tab and the All tab alike;
+                    // patch every live list holding it so a finished probe shows up
+                    // the moment it ends, not when the whole round is over.
+                    groupPageFlows.values.forEach { flow ->
+                        flow.update { current ->
+                            current.map { cache ->
+                                if (cache.guid == event.guid) cache.copy(
+                                    testDelayMillis = aff?.testDelayMillis ?: cache.testDelayMillis,
+                                    testCountryCode = aff?.countryCode,
+                                ) else cache
+                            }
                         }
                     }
                 }
-                if (inSolo) soloTestGuids.remove(event.guid)
-                // This card's probe is done: stop its own spinner even when the
-                // measured delay is 0 ms or the round still has other probes.
-                _uiState.update { it.copy(testingGuids = it.testingGuids - event.guid) }
+                // This card's probe is done for its lane: stop that lane's spinner
+                // even when the measured delay is 0 ms or the round has other probes.
+                if (realMatch || solo != null) {
+                    _uiState.update { it.copy(testingGuids = it.testingGuids - event.guid) }
+                }
+                if (smartMatch) {
+                    _uiState.update { it.copy(smartConnectGuids = it.smartConnectGuids - event.guid) }
+                }
             }
 
             is MainServiceEvent.MeasureConfigNotify -> {
-                val round = testRounds.current
-                if (round != null && round.dispatched && !round.finishing) {
+                val realRound = realDelayRounds.current
+                if (realRound != null &&
+                    realRound.requestId == event.requestId &&
+                    realRound.dispatched && !realRound.finishing
+                ) {
                     _uiState.update { it.copy(status = MainStatus.TestProgress(event.progress)) }
+                } else {
+                    val smartRound = smartConnectRounds.current
+                    if (smartRound != null &&
+                        smartRound.requestId == event.requestId &&
+                        smartRound.dispatched && !smartRound.finishing
+                    ) {
+                        _uiState.update { it.copy(smartConnectProgress = event.progress) }
+                    }
                 }
             }
 
             is MainServiceEvent.MeasureConfigFinish -> {
-                val cancelled = cancelledTestFinishPending
-                cancelledTestFinishPending = false
-                onTestsFinished(cancelled = cancelled)
+                val requestId = event.requestId
+                val realRound = realDelayRounds.current
+                val smartRound = smartConnectRounds.current
+                when {
+                    realRound != null && realRound.requestId == requestId ->
+                        if (event.cancelled) onRealDelayBatchCancelled(requestId)
+                        else onRealDelayBatchFinished(requestId)
+
+                    smartRound != null && smartRound.requestId == requestId ->
+                        if (event.cancelled) {
+                            // Stopped from the service notification: end the Smart
+                            // Connect lane without selecting or connecting a server.
+                            cancelSmartConnectInternal(clearServiceStart = false)
+                        } else {
+                            onSmartConnectFinished(requestId)
+                        }
+
+                    else -> soloTestRequests[requestId]?.let {
+                        onSoloTestFinished(requestId, it)
+                    }
+                }
             }
 
             MainServiceEvent.QuickConnectStarted -> cancelAllPing()
@@ -437,9 +517,11 @@ class MainViewModel(
         when (action) {
             MainAction.Initialize -> initialize()
             MainAction.RefreshGroups -> setupGroupTab(forceRefresh = true)
-            MainAction.TestAllServers -> testAllRealPing(true)
+            MainAction.TestAllServers -> testAllRealPing(onlyTcp = true)
+            MainAction.TestRealAllServers -> testAllRealPing(onlyTcp = false)
             MainAction.PingSelectedSubscription -> pingSelectedSubscription()
-            MainAction.CancelTesting -> cancelAllPing()
+            // The subscription gauge's stop button owns only the Real Delay lane.
+            MainAction.CancelTesting -> cancelRealDelay()
             MainAction.RemoveAllServers -> removeAllServerAsync()
             MainAction.RemoveDuplicateServers -> removeDuplicateServerAsync()
             MainAction.RemoveInvalidServers -> removeInvalidServerAsync()
@@ -591,22 +673,8 @@ class MainViewModel(
         }
     }
 
-    private fun applyKeywordFilter(servers: List<ServersCache>): List<ServersCache> {
-        val keyword = keywordFilter.trim()
-        if (keyword.isEmpty()) return servers
-        val regex = try {
-            Regex(keyword, RegexOption.IGNORE_CASE)
-        } catch (_: PatternSyntaxException) {
-            return servers
-        }
-        return servers.filter { cache ->
-            val profile = cache.profile
-            profile.remarks.matchesPattern(regex, keyword) ||
-                    profile.description.orEmpty().matchesPattern(regex, keyword) ||
-                    profile.server.orEmpty().matchesPattern(regex, keyword) ||
-                    profile.configType.name.matchesPattern(regex, keyword)
-        }
-    }
+    private fun applyKeywordFilter(servers: List<ServersCache>): List<ServersCache> =
+        filterServersBySearch(servers, keywordFilter)
 
     private fun updateGroupUi(groupId: String, servers: List<ServersCache>) {
         mutableServersForGroup(groupId).value = applyKeywordFilter(servers)
@@ -761,7 +829,7 @@ class MainViewModel(
         val validIds = subIds.filter { it.isNotBlank() }.distinct()
         val firstId = validIds.firstOrNull() ?: return
         viewModelScope.launch {
-            if (_uiState.value.isTesting) cancelAllPing()
+            if (hasActiveTests()) cancelAllPing()
             val selected = setupGroupTab(
                 forceRefresh = true,
                 preferredSelectedGroupId = firstId,
@@ -1029,19 +1097,53 @@ class MainViewModel(
     fun subscriptionIdChanged(id: String) {
         if (_uiState.value.groups.none { it.id == id }) return
         mutableServersForGroup(id)
-        if (uiState.value.selectedGroupId != id) {
+        val groupChanged = uiState.value.selectedGroupId != id
+        if (groupChanged) {
             dataSource.setSelectedSubscriptionId(id)
             _uiState.update { it.copy(selectedGroupId = id) }
         }
         selectedGroupLoadJob?.cancel()
         selectedGroupLoadJob = viewModelScope.launch(ioDispatcher) {
             try {
-                updateGroupUi(id, loadGroup(id))
+                val servers = loadGroup(id)
+                updateGroupUi(id, servers)
+                if (groupChanged) {
+                    withContext(Dispatchers.Main) { alignSelectionWithGroup(id, servers) }
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 LogUtil.e(AppConfig.TAG, "Failed to load selected group: $id", error)
             }
+        }
+    }
+
+    /**
+     * Keeps the active selection inside the visible group while no session is
+     * running, so the connect button never launches a server from another tab
+     * that has no highlighted card.
+     */
+    private fun alignSelectionWithGroup(groupId: String, servers: List<ServersCache>) {
+        val state = _uiState.value
+        if (state.selectedGroupId != groupId) return
+        val guid = selectionForVisibleGroup(
+            selectedGuid = state.selectedGuid,
+            servers = servers,
+            isRunning = state.isRunning,
+            isConnecting = state.isConnecting,
+        ) ?: return
+        updateSelectedGuid(guid)
+    }
+
+    private fun alignSelectionWithCurrentGroup() {
+        val state = _uiState.value
+        if (state.isRunning || state.isConnecting) return
+        val groupId = state.selectedGroupId
+        viewModelScope.launch {
+            val servers = withContext(ioDispatcher) {
+                cacheMutex.withLock { groupDataCache[groupId] } ?: loadGroup(groupId)
+            }
+            alignSelectionWithGroup(groupId, servers)
         }
     }
 
@@ -1144,16 +1246,33 @@ class MainViewModel(
     }
 
     fun moveServer(groupId: String, fromPosition: Int, toPosition: Int) {
-        val servers = mutableServersForGroup(groupId).value.toMutableList()
-        if (!servers.moveItem(fromPosition, toPosition)) return
-        val guids = servers.map { it.guid }
-        mutableServersForGroup(groupId).value = servers
+        val visible = mutableServersForGroup(groupId).value
+        if (fromPosition !in visible.indices || toPosition !in visible.indices ||
+            fromPosition == toPosition
+        ) return
+        // The visible flow can lag the search box by its debounce and hold a filtered
+        // subset. Reorder the full cached list by guid so a drag can never persist a
+        // filtered list as the subscription's order.
+        val movedGuid = visible[fromPosition].guid
+        val anchorGuid = visible[toPosition].guid
+        val optimistic = visible.toMutableList()
+        optimistic.moveItem(fromPosition, toPosition)
+        mutableServersForGroup(groupId).value = optimistic
         // A drag emits several moves; serialize writes so an older order cannot overwrite a newer one.
         val previousPersistenceJob = serverOrderPersistenceJobs[groupId]
         serverOrderPersistenceJobs[groupId] = viewModelScope.launch(ioDispatcher) {
             previousPersistenceJob?.join()
+            val cached = cacheMutex.withLock { groupDataCache[groupId] }
+            val full = (cached ?: loadGroup(groupId)).toMutableList()
+            if (!full.moveItem(
+                    full.indexOfFirst { it.guid == movedGuid },
+                    full.indexOfFirst { it.guid == anchorGuid }
+                )
+            ) return@launch
+            val guids = full.map { it.guid }
             dataSource.encodeServerList(guids, groupId)
-            cacheMutex.withLock { groupDataCache[groupId] = servers }
+            cacheMutex.withLock { groupDataCache[groupId] = full }
+            updateGroupUi(groupId, full)
             // Let an in-flight All preload finish before invalidating its old order.
             groupLoadMutexes[""]?.withLock {
                 cacheMutex.withLock { groupDataCache.remove("") }
@@ -1162,17 +1281,80 @@ class MainViewModel(
     }
 
     // ---------- Testing ----------
-    fun cancelAllPing() {
-        if (uiState.value.isTesting || testRounds.current != null || soloTestGuids.isNotEmpty()) {
-            cancelledTestFinishPending = true
+    // Two independent lanes share only the service protocol:
+    //  - Real Delay: manual delay measurements (subscription gauge, batch/TCPing,
+    //    real-delay batch and single-card probes). Owns isTesting/testingGuids/
+    //    pingTargetGroupId/status.
+    //  - Smart Connect: smart selection for connection. Owns isSmartConnecting/
+    //    smartConnectGuids/smartConnectProgress and requestServiceStart.
+    // Every request carries a unique requestId so tagged broadcasts and targeted
+    // cancels can never be attributed to the other lane.
+
+    private fun hasActiveTests(): Boolean =
+        realDelayRounds.current != null || soloTestRequests.isNotEmpty() ||
+            smartConnectRounds.current != null || _uiState.value.isTesting ||
+            _uiState.value.isSmartConnecting
+
+    private fun cancelRealDelayInternal(cancelFinishWork: Boolean) {
+        val round = realDelayRounds.current
+        realDelayRounds.invalidate()
+        if (cancelFinishWork) {
+            realDelayFinishTail?.cancel()
+            realDelayFinishTail = null
         }
-        testRounds.invalidate()
-        soloTestGuids.clear()
-        soloTestGroupIds.clear()
-        testPreparationJob?.cancel()
-        testFinishJob?.cancel()
-        testPreparationJob = null
-        testFinishJob = null
+        val solos = soloTestRequests.values.toList()
+        soloTestRequests.clear()
+        if (round != null && round.dispatched && !round.finishing) {
+            dataSource.cancelPingRequest(round.requestId)
+        }
+        solos.forEach { if (it.dispatched) dataSource.cancelPingRequest(it.requestId) }
+    }
+
+    private fun cancelSmartConnectInternal(clearServiceStart: Boolean) {
+        val round = smartConnectRounds.current
+        smartConnectRounds.invalidate()
+        smartConnectFinishJob?.cancel()
+        smartConnectFinishJob = null
+        if (round != null && round.dispatched && !round.finishing) {
+            dataSource.cancelPingRequest(round.requestId)
+        }
+        _uiState.update {
+            it.copy(
+                isSmartConnecting = false,
+                smartConnectGuids = emptySet(),
+                smartConnectProgress = null,
+                requestServiceStart = if (clearServiceStart) false else it.requestServiceStart,
+            )
+        }
+    }
+
+    /** Cancels only the Real Delay lane; a concurrent Smart Connect run continues untouched. */
+    fun cancelRealDelay() {
+        val hadRequests = realDelayRounds.current != null || soloTestRequests.isNotEmpty()
+        cancelRealDelayInternal(cancelFinishWork = false)
+        clearStatusMessage()
+        _uiState.update {
+            it.copy(
+                isTesting = false,
+                testingGuids = emptySet(),
+                pingTargetGroupId = "",
+                status = if (it.isRunning) MainStatus.Connected else MainStatus.Disconnected,
+            )
+        }
+        if (hadRequests) scheduleRealDelayFinalize(emptyList())
+    }
+
+    /** Global stop: cancels both test lanes and stops the test service. */
+    fun cancelAllPing() {
+        val hadRequests = realDelayRounds.current != null ||
+            soloTestRequests.isNotEmpty() || smartConnectRounds.current != null
+        realDelayRounds.invalidate()
+        soloTestRequests.clear()
+        smartConnectRounds.invalidate()
+        realDelayFinishTail?.cancel()
+        realDelayFinishTail = null
+        smartConnectFinishJob?.cancel()
+        smartConnectFinishJob = null
         clearStatusMessage()
         dataSource.cancelAllPing()
         _uiState.update {
@@ -1180,104 +1362,105 @@ class MainViewModel(
                 isTesting = false,
                 testingGuids = emptySet(),
                 pingTargetGroupId = "",
+                isSmartConnecting = false,
+                smartConnectGuids = emptySet(),
+                smartConnectProgress = null,
                 requestServiceStart = false,
-                status = if (it.isRunning) MainStatus.Connected else MainStatus.Disconnected
+                status = if (it.isRunning) MainStatus.Connected else MainStatus.Disconnected,
             )
+        }
+        if (hadRequests) scheduleRealDelayFinalize(emptyList())
+    }
+
+    private fun prewarmGeoIp(servers: List<ServersCache>) {
+        val hosts = servers.mapNotNull { it.profile.server?.takeIf { host -> host.isNotBlank() } }
+        if (hosts.isEmpty()) return
+        // GeoIP pre-warm only fills the flag cache; it runs after dispatch so it
+        // never delays the first probe.
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                com.aras.client.util.GeoIPResolver.refresh(hosts)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                LogUtil.w(AppConfig.TAG, "GeoIP pre-warm failed: ${e.message}")
+            }
+        }
+    }
+
+    private suspend fun allServersForGroup(groupId: String): List<ServersCache> {
+        // The group cache is unfiltered by search; the visible Compose list lags
+        // the query by a debounce and is not authoritative for a batch scope.
+        val cached = cacheMutex.withLock { groupDataCache[groupId] }
+        if (cached != null) return cached
+        return withContext(ioDispatcher) { buildServersCache(dataSource.getServerGuidList(groupId)) }
+    }
+
+    /**
+     * Independent entry point for every Real Delay batch. It resolves the scope
+     * from the selected group plus the active search text (never from the
+     * debounced UI list), so the measured configs always match what Search shows.
+     */
+    private fun launchScopedRealDelay(requireSelectedSubscription: Boolean, onlyTcp: Boolean) {
+        val groupId = _uiState.value.selectedGroupId
+        val keyword = keywordFilter
+        if (requireSelectedSubscription && groupId.isBlank()) {
+            toast(R.string.toast_select_subscription_for_ping)
+            return
+        }
+        viewModelScope.launch {
+            val allServers = allServersForGroup(groupId)
+            when (val scope = resolveRealDelayScope(groupId, allServers, keyword, requireSelectedSubscription)) {
+                RealDelayScope.NoSubscription -> toast(R.string.toast_select_subscription_for_ping)
+                RealDelayScope.NoServers, RealDelayScope.NoSearchMatches -> toast(R.string.toast_none_data)
+                is RealDelayScope.Ready -> startRealDelayRound(scope.groupId, scope.servers, onlyTcp)
+            }
         }
     }
 
     fun testAllRealPing(onlyTcp: Boolean = false) {
-        startTestRound(uiState.value.selectedGroupId, currentServers(), onlyTcp, smartConnect = false)
+        launchScopedRealDelay(requireSelectedSubscription = false, onlyTcp = onlyTcp)
     }
 
     fun pingSelectedSubscription() {
-        viewModelScope.launch {
-            val groupId = _uiState.value.selectedGroupId
-            if (groupId.isBlank()) {
-                toast(R.string.toast_select_subscription_for_ping)
-                return@launch
-            }
-            val servers = withContext(ioDispatcher) {
-                buildServersCache(dataSource.getGroupServerGuids(groupId))
-            }
-            if (servers.isEmpty()) {
-                toast(R.string.toast_none_data)
-                return@launch
-            }
-            startTestRound(groupId, servers, onlyTcp = false, smartConnect = false)
-        }
+        launchScopedRealDelay(requireSelectedSubscription = true, onlyTcp = false)
     }
 
-    private fun startTestRound(
+    private fun startRealDelayRound(
         groupId: String,
         servers: List<ServersCache>,
         onlyTcp: Boolean,
-        smartConnect: Boolean
     ) {
-        cancelAllPing()
-        val round = testRounds.begin(groupId, servers.map { it.guid }, smartConnect) ?: return
-        // The stored country is cleared below; the cards must lose it too, or every
-        // tab keeps the previous round's flag until this one's final reload.
-        val candidates = round.candidates.toSet()
-        groupPageFlows.values.forEach { flow ->
-            flow.update { current ->
-                current.map { server ->
-                    if (server.guid in candidates) server.copy(
-                        testDelayMillis = 0L,
-                        testCountryCode = null,
-                    ) else server
-                }
-            }
-        }
+        val candidates = servers.map { it.guid }.distinct()
+        if (candidates.isEmpty()) return
+        val requestId = UUID.randomUUID().toString()
+        // Replace only the previous Real Delay lane; never cancel Smart Connect.
+        cancelRealDelayInternal(cancelFinishWork = true)
+        val round = realDelayRounds.begin(
+            requestId = requestId,
+            groupId = groupId,
+            candidates = candidates,
+            smartConnect = false,
+        ) ?: return
         _uiState.update {
             it.copy(
                 isTesting = true,
-                testingGuids = round.candidates.toSet(),
+                testingGuids = round.pendingGuids.toSet(),
                 pingTargetGroupId = groupId,
                 status = MainStatus.Testing,
             )
         }
-        testPreparationJob = viewModelScope.launch {
-            try {
-                withContext(ioDispatcher) {
-                    dataSource.clearAllTestDelayResults(round.candidates)
-                    cacheMutex.withLock { groupDataCache.remove(groupId) }
-                }
-                ensureActive()
-                if (!testRounds.isCurrent(round)) return@launch
-                // Always send the captured list. An empty list tells the service to
-                // expand to the subscription (or ALL subscriptions), not to test nothing.
-                testRounds.dispatched(round)
-                dataSource.sendMsg2TestService(
-                    TestServiceMessage(
-                        key = AppConfig.MSG_MEASURE_CONFIG_START,
-                        subscriptionId = groupId,
-                        serverGuids = round.candidates,
-                        onlyTcp = onlyTcp
-                    )
-                )
-                // GeoIP pre-warm used to run BEFORE the dispatch and blocked the
-                // start of every ping round behind DNS + a HTTP batch lookup
-                // (up to seconds on large groups). It only pre-fills the flag
-                // cache, so it belongs after the tests are already running.
-                withContext(ioDispatcher) {
-                    try {
-                        com.aras.client.util.GeoIPResolver.refresh(
-                            servers.mapNotNull { it.profile.server?.takeIf { h -> h.isNotBlank() } }
-                        )
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (e: Exception) {
-                        LogUtil.w(AppConfig.TAG, "GeoIP pre-warm failed: ${e.message}")
-                    }
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (e: Exception) {
-                if (testRounds.isCurrent(round)) cancelAllPing()
-                LogUtil.e(AppConfig.TAG, "Failed to prepare tests", e)
-            }
-        }
+        realDelayRounds.dispatched(round)
+        dataSource.sendMsg2TestService(
+            TestServiceMessage(
+                key = AppConfig.MSG_MEASURE_CONFIG_START,
+                subscriptionId = groupId,
+                serverGuids = round.candidates,
+                onlyTcp = onlyTcp,
+                requestId = requestId,
+            )
+        )
+        prewarmGeoIp(servers)
     }
 
     fun testCurrentServerRealPing() {
@@ -1295,16 +1478,9 @@ class MainViewModel(
     fun testSingleServer(guid: String) {
         if (guid.isEmpty() || guid in _uiState.value.testingGuids) return
         val profile = dataSource.decodeServerConfig(guid) ?: return
-        soloTestGuids.add(guid)
-        soloTestGroupIds.add(profile.subscriptionId)
-        MmkvManager.clearServerTestCountry(guid)
-        groupPageFlows.values.forEach { flow ->
-            flow.update { current ->
-                current.map {
-                    if (it.guid == guid) it.copy(testDelayMillis = 0L, testCountryCode = null) else it
-                }
-            }
-        }
+        val requestId = UUID.randomUUID().toString()
+        val solo = SoloTestRequest(requestId, guid, profile.subscriptionId)
+        soloTestRequests[requestId] = solo
         _uiState.update {
             it.copy(
                 isTesting = true,
@@ -1312,31 +1488,31 @@ class MainViewModel(
                 status = if (it.isTesting) it.status else MainStatus.Testing,
             )
         }
-        viewModelScope.launch {
-            withContext(ioDispatcher) { dataSource.clearAllTestDelayResults(listOf(guid)) }
-            if (guid !in soloTestGuids) return@launch
-            // An empty subscriptionId keeps the service's per-subscription finish
-            // work out of this: the round finalization owns sorting and reloads.
-            dataSource.sendMsg2TestService(
-                TestServiceMessage(
-                    key = AppConfig.MSG_MEASURE_CONFIG_START,
-                    subscriptionId = "",
-                    serverGuids = listOf(guid),
-                    onlyTcp = false
-                )
+        solo.dispatched = true
+        // An empty subscriptionId and finalizeSubscription=false keep the service's
+        // per-subscription cleanup out of this: the round finalization owns it.
+        dataSource.sendMsg2TestService(
+            TestServiceMessage(
+                key = AppConfig.MSG_MEASURE_CONFIG_START,
+                subscriptionId = "",
+                serverGuids = listOf(guid),
+                onlyTcp = false,
+                requestId = requestId,
+                finalizeSubscription = false,
             )
-        }
+        )
     }
 
     /** Tests the captured visible candidates in the selected subscription only. */
     fun startSmartConnect() {
         // initialize() also calls this from IO; all round transitions belong on Main.
         viewModelScope.launch {
-            if (_uiState.value.isTesting) return@launch
+            // Only a duplicate Smart Connect run is ignored; a running Real Delay
+            // round is a different lane and must not block the Smart Connect button.
+            if (_uiState.value.isSmartConnecting || smartConnectRounds.current != null) return@launch
             val groupId = uiState.value.selectedGroupId
             if (groupId.isEmpty()) {
                 // The All tab is not a selected subscription. Never choose globally.
-                cancelAllPing()
                 toast(R.string.smart_connect_none)
                 return@launch
             }
@@ -1344,102 +1520,202 @@ class MainViewModel(
             val servers = currentServers().filter {
                 it.guid in members && dataSource.decodeServerConfig(it.guid)?.subscriptionId == groupId
             }
-            startTestRound(groupId, servers, onlyTcp = false, smartConnect = true)
-            if (servers.isEmpty()) toast(R.string.smart_connect_none)
+            if (servers.isEmpty()) {
+                toast(R.string.smart_connect_none)
+                return@launch
+            }
+            startSmartConnectRound(groupId, servers)
         }
     }
 
-    private fun bestTestedServerInRound(round: SmartConnectRoundTracker.Round): String? =
-        bestSmartConnectCandidate(
-            round,
-            uiState.value.selectedGroupId,
-            dataSource.getServerGuidList(round.groupId).toSet(),
-            { dataSource.decodeServerConfig(it)?.subscriptionId },
-            { dataSource.decodeAffiliationInfo(it)?.testDelayMillis }
-        )
-
-    private fun onTestsFinished(cancelled: Boolean = false) {
-        // This only deduplicates local completion work. Broadcasts have no request ID,
-        // so a late old finish AFTER a new dispatch is inherently indistinguishable.
-        // The service only broadcasts a finish once every worker is done, so solo
-        // pings finalize here too — with or without a round.
-        val round = testRounds.claimFinish()
-        if (round == null && soloTestGroupIds.isEmpty()) {
-            // The service may have saved results that the UI hasn't flushed yet.
-            if (cancelled) {
-                viewModelScope.launch {
-                    cacheMutex.withLock { groupDataCache.clear() }
-                    reloadAllGroups(_uiState.value.groups.map { it.id })
-                }
-            }
-            return
+    private fun startSmartConnectRound(groupId: String, servers: List<ServersCache>) {
+        val candidates = servers.map { it.guid }.distinct()
+        if (candidates.isEmpty()) return
+        val requestId = UUID.randomUUID().toString()
+        val round = smartConnectRounds.begin(
+            requestId = requestId,
+            groupId = groupId,
+            candidates = candidates,
+            smartConnect = true,
+        ) ?: return
+        _uiState.update {
+            it.copy(
+                isSmartConnecting = true,
+                smartConnectGuids = round.pendingGuids.toSet(),
+                smartConnectProgress = null,
+            )
         }
-        val soloGroups = soloTestGroupIds.toSet()
-        soloTestGuids.clear()
-        soloTestGroupIds.clear()
-        testFinishJob = viewModelScope.launch {
+        smartConnectRounds.dispatched(round)
+        dataSource.sendMsg2TestService(
+            TestServiceMessage(
+                key = AppConfig.MSG_MEASURE_CONFIG_START,
+                subscriptionId = groupId,
+                serverGuids = round.candidates,
+                onlyTcp = false,
+                requestId = requestId,
+                // Smart Connect only chooses a target; it never reorders or removes
+                // profiles, never writes the shared delay result store and never
+                // touches Real Delay's status or results.
+                finalizeSubscription = false,
+                persistResults = false,
+            )
+        )
+        prewarmGeoIp(servers)
+    }
+
+    private fun onSmartConnectFinished(requestId: String) {
+        val round = smartConnectRounds.claimFinish(requestId) ?: return
+        smartConnectFinishJob = viewModelScope.launch {
             try {
-                withContext(ioDispatcher) {
-                    if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, true)) {
-                        try {
-                            val subs = when {
-                                round == null -> soloGroups.toList()
-                                round.groupId.isEmpty() -> dataSource.getSubsList()
-                                else -> (listOf(round.groupId) + soloGroups).distinct()
-                            }
-                            subs.forEach {
-                                ensureActive()
-                                dataSource.sortByTestResultsForSub(it)
-                            }
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (e: Exception) {
-                            LogUtil.e(AppConfig.TAG, "Auto sort after test failed", e)
-                        }
-                    }
-                    cacheMutex.withLock { groupDataCache.clear() }
+                val members = withContext(ioDispatcher) {
+                    dataSource.getServerGuidList(round.groupId).toSet()
                 }
-                if (round != null && !testRounds.isCurrent(round)) return@launch
-                // Keep testing true until finalization: a new round may still explicitly
-                // replace this one, but a duplicate finish must not start another job.
+                ensureActive()
+                if (!smartConnectRounds.isCurrent(round)) return@launch
+                val smartTarget = bestSmartConnectCandidate(
+                    round,
+                    _uiState.value.selectedGroupId,
+                    members,
+                    { dataSource.decodeServerConfig(it)?.subscriptionId },
+                )
+                // Refresh the shared list with the freshly measured values, but do
+                // not sort, scroll or rewrite the Real Delay lane's state.
                 reloadAllGroups(_uiState.value.groups.map { it.id })
                 reloadJob?.join()
                 ensureActive()
-                if (round != null && !testRounds.isCurrent(round)) return@launch
-                val smartTarget = if (round?.smartConnect == true) bestTestedServerInRound(round) else null
-                if (round != null) testRounds.invalidate()
+                if (!smartConnectRounds.isCurrent(round)) return@launch
+                smartConnectRounds.invalidate()
                 if (smartTarget != null) updateSelectedGuid(smartTarget)
-                else if (round?.smartConnect == true && uiState.value.selectedGroupId == round.groupId) {
+                else if (_uiState.value.selectedGroupId == round.groupId) {
                     toast(R.string.smart_connect_none)
                 }
-                // A round started while this finish was reloading keeps its state.
-                val ongoing = testRounds.current
-                val stillTesting = ongoing != null || soloTestGuids.isNotEmpty()
                 _uiState.update {
                     it.copy(
-                        isTesting = stillTesting,
-                        testingGuids = (ongoing?.candidates?.toSet() ?: emptySet()) + soloTestGuids,
-                        pingTargetGroupId = when {
-                            ongoing != null -> ongoing.groupId
-                            stillTesting && round == null -> it.pingTargetGroupId
-                            stillTesting -> ""
-                            else -> ""
-                        },
-                        status = when {
-                            stillTesting -> MainStatus.Testing
-                            it.isRunning -> MainStatus.Connected
-                            else -> MainStatus.Disconnected
-                        },
+                        isSmartConnecting = false,
+                        smartConnectGuids = emptySet(),
+                        smartConnectProgress = null,
                         requestServiceStart = smartTarget != null,
-                        scrollToTopTick = it.scrollToTopTick +
-                            if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_SCROLL_TO_TOP, true)) 1 else 0
                     )
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
-                if (round == null || testRounds.isCurrent(round)) cancelAllPing()
-                LogUtil.e(AppConfig.TAG, "Failed to finish tests", e)
+                if (smartConnectRounds.isCurrent(round)) {
+                    cancelSmartConnectInternal(clearServiceStart = false)
+                }
+                LogUtil.e(AppConfig.TAG, "Failed to finish Smart Connect", e)
+            }
+        }
+    }
+
+    private fun onRealDelayBatchFinished(requestId: String) {
+        val round = realDelayRounds.claimFinish(requestId) ?: return
+        realDelayRounds.invalidate()
+        val candidates = round.candidates.toSet()
+        _uiState.update { state ->
+            val stillActive = soloTestRequests.isNotEmpty()
+            state.copy(
+                isTesting = stillActive,
+                testingGuids = state.testingGuids - candidates,
+                pingTargetGroupId = "",
+                status = if (stillActive) MainStatus.Testing
+                else if (state.isRunning) MainStatus.Connected else MainStatus.Disconnected,
+                scrollToTopTick = state.scrollToTopTick +
+                    if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_SCROLL_TO_TOP, true)) 1 else 0,
+            )
+        }
+        if (round.groupId.isEmpty()) {
+            scheduleRealDelayFinalize(emptyList(), sortAllSubscriptions = true)
+        } else {
+            scheduleRealDelayFinalize(listOf(round.groupId))
+        }
+    }
+
+    /** The service stopped this Real Delay batch (notification action), not a completed run. */
+    private fun onRealDelayBatchCancelled(requestId: String) {
+        val round = realDelayRounds.current ?: return
+        if (round.requestId != requestId) return
+        realDelayRounds.invalidate()
+        val candidates = round.candidates.toSet()
+        _uiState.update { state ->
+            val stillActive = soloTestRequests.isNotEmpty()
+            state.copy(
+                isTesting = stillActive,
+                testingGuids = state.testingGuids - candidates,
+                pingTargetGroupId = "",
+                status = if (stillActive) MainStatus.Testing
+                else if (state.isRunning) MainStatus.Connected else MainStatus.Disconnected,
+            )
+        }
+        if (round.groupId.isEmpty()) {
+            scheduleRealDelayFinalize(emptyList(), sortAllSubscriptions = true)
+        } else {
+            scheduleRealDelayFinalize(listOf(round.groupId))
+        }
+    }
+
+    private fun onSoloTestFinished(requestId: String, solo: SoloTestRequest) {
+        if (soloTestRequests.remove(requestId) == null) return
+        _uiState.update { state ->
+            val batch = realDelayRounds.current
+            val active = batch != null || soloTestRequests.isNotEmpty()
+            state.copy(
+                isTesting = active,
+                testingGuids = state.testingGuids - solo.guid,
+                pingTargetGroupId = batch?.groupId ?: "",
+                status = when {
+                    active && batch != null &&
+                        (state.status == MainStatus.Testing || state.status is MainStatus.TestProgress) ->
+                        state.status
+
+                    active -> MainStatus.Testing
+                    state.status == MainStatus.Testing || state.status is MainStatus.TestProgress ->
+                        if (state.isRunning) MainStatus.Connected else MainStatus.Disconnected
+
+                    else -> state.status
+                },
+            )
+        }
+        scheduleRealDelayFinalize(listOf(solo.groupId))
+    }
+
+    private fun scheduleRealDelayFinalize(
+        sortGroupIds: List<String>,
+        sortAllSubscriptions: Boolean = false,
+    ) {
+        val previous = realDelayFinishTail
+        realDelayFinishTail = viewModelScope.launch {
+            previous?.join()
+            try {
+                withContext(ioDispatcher) {
+                    if ((sortAllSubscriptions || sortGroupIds.isNotEmpty()) &&
+                        MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, true)
+                    ) {
+                        val subs = if (sortAllSubscriptions) {
+                            dataSource.getSubsList()
+                        } else {
+                            sortGroupIds.distinct()
+                        }
+                        subs.forEach {
+                            ensureActive()
+                            try {
+                                dataSource.sortByTestResultsForSub(it)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (e: Exception) {
+                                LogUtil.e(AppConfig.TAG, "Auto sort after test failed", e)
+                            }
+                        }
+                    }
+                    cacheMutex.withLock { groupDataCache.clear() }
+                }
+                ensureActive()
+                reloadAllGroups(_uiState.value.groups.map { it.id })
+                reloadJob?.join()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                LogUtil.e(AppConfig.TAG, "Failed to finalize Real Delay results", e)
             }
         }
     }
@@ -1534,13 +1810,17 @@ class MainViewModel(
             state.copy(
                 isRunning = running,
                 isConnecting = false,
-                status = if (!clearTestingText && state.isTesting) state.status
+                // The Real Delay lane owns `status` while it is active: a Smart
+                // Connect start/stop (or a daemon snapshot) must not overwrite its
+                // Testing/TestProgress label mid-round.
+                status = if (state.isTesting) state.status
                 else if (running) MainStatus.Connected else MainStatus.Disconnected,
                 egressCountry = if (running) state.egressCountry ?: cachedEgress?.first else null,
                 egressIp = if (running) state.egressIp ?: cachedEgress?.second else null,
             )
         }
         if (running && uiState.value.status == MainStatus.Connected) showStatusMessage()
+        if (!running) alignSelectionWithCurrentGroup()
     }
 
     private fun cachedEgress(guid: String?): Pair<String?, String?>? {

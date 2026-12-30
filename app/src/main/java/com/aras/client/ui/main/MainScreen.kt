@@ -2,7 +2,6 @@ package com.aras.client.ui.main
 
 import android.content.Intent
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,10 +33,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.aras.client.AppConfig
 import com.aras.client.dto.entities.ProfileItem
 import com.aras.client.R
-import com.aras.client.handler.MmkvManager
 import com.aras.client.ui.compose.LocalAppSnackbar
 import com.aras.client.ui.compose.LocalTvMode
 import com.aras.client.ui.compose.QRCodeDialog
@@ -74,7 +71,7 @@ fun MainScreen(
     }
     val barText = mainBarText(
         uiState,
-        mainViewModel.formatStatus(uiState.status),
+        mainViewModel.formatStatus(uiState.effectiveStatus()),
         mainViewModel.connectedServerTitle(),
         egressCountryName
     )
@@ -90,8 +87,14 @@ fun MainScreen(
 
     var showMenu by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    var showSearch by remember { mutableStateOf(false) }
-    var searchQuery by remember { mutableStateOf("") }
+    // Saved so a rotation keeps the compact Search toolbar (and its query) in
+    // step with the ViewModel's filter instead of snapping back to the normal bar.
+    var showSearch by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        // After process death the ViewModel starts unfiltered; re-apply the restored query.
+        if (searchQuery.isNotEmpty()) onAction(MainAction.Search(searchQuery))
+    }
     var showDelAllConfirm by remember { mutableStateOf(false) }
     var showDelDuplicateConfirm by remember { mutableStateOf(false) }
     var showDelInvalidConfirm by remember { mutableStateOf(false) }
@@ -231,6 +234,7 @@ fun MainScreen(
                             MainMoreMenuAction.ExportSubTxt -> onAction(MainAction.ExportGroupTxt)
                             MainMoreMenuAction.LocateSelected -> onAction(MainAction.LocateSelectedServer)
                             MainMoreMenuAction.SortByTestResults -> onAction(MainAction.SortByTestResults)
+                            MainMoreMenuAction.TestRealAll -> onAction(MainAction.TestRealAllServers)
                             MainMoreMenuAction.TestAll -> onAction(MainAction.TestAllServers)
                             MainMoreMenuAction.RestoreFreeConfigs -> {
                                 scope.launch { mainViewModel.restoreAllFreeConfigs() }
@@ -250,7 +254,7 @@ fun MainScreen(
                         displayText = if (isConnecting) connectingTitle else barText.title,
                         subtitleOverride = when {
                             isConnecting -> connectingServerName
-                            uiState.status == MainStatus.Disconnected -> null
+                            uiState.effectiveStatus() == MainStatus.Disconnected -> null
                             else -> barText.subtitle
                         },
                         subtitleIp = if (isConnecting) null else barText.subtitleIp,

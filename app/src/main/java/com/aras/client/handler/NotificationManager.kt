@@ -15,13 +15,14 @@ import com.aras.client.AppConfig
 import com.aras.client.R
 import com.aras.client.core.CoreServiceManager
 import com.aras.client.dto.entities.ProfileItem
+import com.aras.client.extension.delay
 import com.aras.client.extension.toSpeedString
 import com.aras.client.ui.main.MainActivity
 import com.aras.client.util.LogUtil
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import com.aras.client.extension.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.min
@@ -34,25 +35,45 @@ object NotificationManager {
     private const val NOTIFICATION_ICON_THRESHOLD = 3000
     private const val QUERY_INTERVAL_MS = 3000L
 
+    private val lock = Any()
     private var lastQueryTime = 0L
     private var mBuilder: NotificationCompat.Builder? = null
     private var speedNotificationJob: Job? = null
+    private var speedGeneration = 0
     private var mNotificationManager: NotificationManager? = null
 
     /**
      * Starts the speed notification.
-     * @param currentConfig The current profile configuration.
      */
     fun startSpeedNotification() {
         if (MmkvManager.decodeSettingsBool(AppConfig.PREF_SPEED_ENABLED) != true) return
-        if (speedNotificationJob != null || CoreServiceManager.isRunning() == false) return
+        synchronized(lock) {
+            if (mBuilder == null || speedNotificationJob?.isActive == true) return
+            if (CoreServiceManager.isRunning() == false) return
 
-        var lastZeroSpeed = false
-
-        speedNotificationJob = CoroutineScope(Dispatchers.IO).launch {
-            while (isActive) {
-                lastZeroSpeed = updateSpeedNotificationOnce(lastZeroSpeed)
-                delay(QUERY_INTERVAL_MS)
+            lastQueryTime = System.currentTimeMillis()
+            val generation = ++speedGeneration
+            val job = CoroutineScope(Dispatchers.IO).launch {
+                var lastZeroSpeed = false
+                while (isActive) {
+                    delay(QUERY_INTERVAL_MS)
+                    lastZeroSpeed = try {
+                        updateSpeedNotificationOnce(lastZeroSpeed, generation)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (t: Throwable) {
+                        // A failed stats query must not end the poller: the notification
+                        // would keep its old speed lines for the rest of the session.
+                        LogUtil.w(AppConfig.TAG, "Speed notification update failed", t)
+                        lastZeroSpeed
+                    }
+                }
+            }
+            speedNotificationJob = job
+            job.invokeOnCompletion {
+                synchronized(lock) {
+                    if (speedNotificationJob === job) speedNotificationJob = null
+                }
             }
         }
     }
@@ -63,56 +84,57 @@ object NotificationManager {
      */
     fun showNotification(currentConfig: ProfileItem?) {
         val service = getService() ?: return
+        synchronized(lock) {
+            // Reset last query time to avoid querying stats too soon after showing the notification
+            lastQueryTime = System.currentTimeMillis()
 
-        // Reset last query time to avoid querying stats too soon after showing the notification
-        lastQueryTime = System.currentTimeMillis()
+            val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 
-        val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            val startMainIntent = Intent(service, MainActivity::class.java)
+            val contentPendingIntent = PendingIntent.getActivity(service, NOTIFICATION_PENDING_INTENT_CONTENT, startMainIntent, flags)
 
-        val startMainIntent = Intent(service, MainActivity::class.java)
-        val contentPendingIntent = PendingIntent.getActivity(service, NOTIFICATION_PENDING_INTENT_CONTENT, startMainIntent, flags)
+            val stopXrayIntent = Intent(AppConfig.BROADCAST_ACTION_SERVICE)
+            stopXrayIntent.`package` = AppConfig.ANG_PACKAGE
+            stopXrayIntent.putExtra("key", AppConfig.MSG_STATE_STOP)
+            val stopXrayPendingIntent = PendingIntent.getBroadcast(service, NOTIFICATION_PENDING_INTENT_STOP_XRAY, stopXrayIntent, flags)
 
-        val stopXrayIntent = Intent(AppConfig.BROADCAST_ACTION_SERVICE)
-        stopXrayIntent.`package` = AppConfig.ANG_PACKAGE
-        stopXrayIntent.putExtra("key", AppConfig.MSG_STATE_STOP)
-        val stopXrayPendingIntent = PendingIntent.getBroadcast(service, NOTIFICATION_PENDING_INTENT_STOP_XRAY, stopXrayIntent, flags)
+            val restartXrayIntent = Intent(AppConfig.BROADCAST_ACTION_SERVICE)
+            restartXrayIntent.`package` = AppConfig.ANG_PACKAGE
+            restartXrayIntent.putExtra("key", AppConfig.MSG_STATE_RESTART)
+            val restartXrayPendingIntent = PendingIntent.getBroadcast(service, NOTIFICATION_PENDING_INTENT_RESTART_XRAY, restartXrayIntent, flags)
 
-        val restartXrayIntent = Intent(AppConfig.BROADCAST_ACTION_SERVICE)
-        restartXrayIntent.`package` = AppConfig.ANG_PACKAGE
-        restartXrayIntent.putExtra("key", AppConfig.MSG_STATE_RESTART)
-        val restartXrayPendingIntent = PendingIntent.getBroadcast(service, NOTIFICATION_PENDING_INTENT_RESTART_XRAY, restartXrayIntent, flags)
+            val channelId =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    createNotificationChannel()
+                } else {
+                    // If earlier version channel ID is not used
+                    // https://developer.android.com/reference/android/support/v4/app/NotificationCompat.Builder.html#NotificationCompat.Builder(android.content.Context)
+                    ""
+                }
 
-        val channelId =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                createNotificationChannel()
-            } else {
-                // If earlier version channel ID is not used
-                // https://developer.android.com/reference/android/support/v4/app/NotificationCompat.Builder.html#NotificationCompat.Builder(android.content.Context)
-                ""
-            }
+            val builder = NotificationCompat.Builder(service, channelId)
+                .setSmallIcon(R.drawable.ic_stat_name)
+                .setContentTitle(currentConfig?.remarks ?: service.getString(R.string.app_name))
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setOngoing(true)
+                .setShowWhen(false)
+                .setOnlyAlertOnce(true)
+                .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+                .setContentIntent(contentPendingIntent)
+                .addAction(
+                    R.drawable.ic_delete_24dp,
+                    service.getString(R.string.notification_action_stop_xray),
+                    stopXrayPendingIntent
+                )
+                .addAction(
+                    R.drawable.ic_restore_24dp,
+                    service.getString(R.string.title_service_restart),
+                    restartXrayPendingIntent
+                )
 
-        mBuilder = NotificationCompat.Builder(service, channelId)
-            .setSmallIcon(R.drawable.ic_stat_name)
-            .setContentTitle(currentConfig?.remarks ?: service.getString(R.string.app_name))
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setOngoing(true)
-            .setShowWhen(false)
-            .setOnlyAlertOnce(true)
-            .setContentIntent(contentPendingIntent)
-            .addAction(
-                R.drawable.ic_delete_24dp,
-                service.getString(R.string.notification_action_stop_xray),
-                stopXrayPendingIntent
-            )
-            .addAction(
-                R.drawable.ic_restore_24dp,
-                service.getString(R.string.title_service_restart),
-                restartXrayPendingIntent
-            )
-
-        //mBuilder?.setDefaults(NotificationCompat.FLAG_ONLY_ALERT_ONCE)
-
-        service.startForeground(NOTIFICATION_ID, mBuilder?.build())
+            mBuilder = builder
+            service.startForeground(NOTIFICATION_ID, builder.build())
+        }
     }
 
     /**
@@ -122,31 +144,44 @@ object NotificationManager {
      */
     fun ensureForeground() {
         val service = getService() ?: return
-        val notification = mBuilder?.build()
-        if (notification == null) showNotification(null) else service.startForeground(NOTIFICATION_ID, notification)
+        synchronized(lock) {
+            val builder = mBuilder
+            if (builder == null) {
+                showNotification(null)
+            } else {
+                service.startForeground(NOTIFICATION_ID, builder.build())
+            }
+        }
     }
 
     /**
      * Cancels the notification.
      */
     fun cancelNotification() {
-        val service = getService() ?: return
-        service.stopForeground(Service.STOP_FOREGROUND_REMOVE)
-
-        mBuilder = null
-        speedNotificationJob?.cancel()
-        speedNotificationJob = null
-        mNotificationManager = null
+        synchronized(lock) {
+            speedGeneration++
+            mBuilder = null
+            speedNotificationJob?.cancel()
+            speedNotificationJob = null
+            mNotificationManager = null
+            val service = getService() ?: return
+            service.stopForeground(Service.STOP_FOREGROUND_REMOVE)
+        }
     }
 
     /**
-     * Stops the speed notification.
+     * Stops polling speeds while the screen is off. The status lines stay on the
+     * notification at zero instead of being cleared: the lock screen still shows it.
      */
     fun stopSpeedNotification() {
-        speedNotificationJob?.let {
-            it.cancel()
+        synchronized(lock) {
+            val hadJob = speedNotificationJob?.isActive == true
+            speedGeneration++
+            speedNotificationJob?.cancel()
             speedNotificationJob = null
-            updateNotification("", 0, 0)
+            if (hadJob && mBuilder != null) {
+                updateNotificationLocked(buildSpeedText(0.0, 0.0, 0.0, 0.0), 0, 0)
+            }
         }
     }
 
@@ -171,19 +206,37 @@ object NotificationManager {
      * @param contentText The content text.
      * @param proxyTraffic The proxy traffic.
      * @param directTraffic The direct traffic.
+     * @param generation The speed poller that produced this update; stale pollers are ignored.
      */
-    private fun updateNotification(contentText: String?, proxyTraffic: Long, directTraffic: Long) {
-        if (mBuilder != null) {
-            if (proxyTraffic < NOTIFICATION_ICON_THRESHOLD && directTraffic < NOTIFICATION_ICON_THRESHOLD) {
-                mBuilder?.setSmallIcon(R.drawable.ic_stat_name)
-            } else if (proxyTraffic > directTraffic) {
-                mBuilder?.setSmallIcon(R.drawable.ic_stat_proxy)
-            } else {
-                mBuilder?.setSmallIcon(R.drawable.ic_stat_direct)
-            }
-            mBuilder?.setStyle(NotificationCompat.BigTextStyle().bigText(contentText))
-            mBuilder?.setContentText(contentText)
-            getNotificationManager()?.notify(NOTIFICATION_ID, mBuilder?.build())
+    private fun updateNotification(contentText: String, proxyTraffic: Long, directTraffic: Long, generation: Int) {
+        synchronized(lock) {
+            if (generation != speedGeneration) return
+            updateNotificationLocked(contentText, proxyTraffic, directTraffic)
+        }
+    }
+
+    private fun updateNotificationLocked(contentText: String, proxyTraffic: Long, directTraffic: Long) {
+        val builder = mBuilder ?: return
+        val service = getService() ?: return
+        when {
+            proxyTraffic < NOTIFICATION_ICON_THRESHOLD && directTraffic < NOTIFICATION_ICON_THRESHOLD ->
+                builder.setSmallIcon(R.drawable.ic_stat_name)
+            proxyTraffic > directTraffic ->
+                builder.setSmallIcon(R.drawable.ic_stat_proxy)
+            else ->
+                builder.setSmallIcon(R.drawable.ic_stat_direct)
+        }
+        builder.setStyle(NotificationCompat.BigTextStyle().bigText(contentText))
+        builder.setContentText(contentText)
+        val notification = builder.build()
+        // Re-post through startForeground so every update keeps the foreground-service
+        // record. A bare notify() with the same id can drop those flags on some builds,
+        // after which the system is free to remove the notification mid-session.
+        try {
+            service.startForeground(NOTIFICATION_ID, notification)
+        } catch (e: Exception) {
+            LogUtil.w(AppConfig.TAG, "Speed notification foreground update failed", e)
+            getNotificationManager()?.notify(NOTIFICATION_ID, notification)
         }
     }
 
@@ -216,20 +269,32 @@ object NotificationManager {
         text.append("•  ${up.toLong().toSpeedString()}↑  ${down.toLong().toSpeedString()}↓\n")
     }
 
+    private fun buildSpeedText(proxyUplink: Double, proxyDownlink: Double, directUplink: Double, directDownlink: Double): String {
+        val text = StringBuilder()
+        appendSpeedString(text, AppConfig.TAG_PROXY, proxyUplink, proxyDownlink)
+        appendSpeedString(text, AppConfig.TAG_DIRECT, directUplink, directDownlink)
+        return text.toString()
+    }
+
     /**
      * Updates the speed notification once.
      * Queries traffic stats, separates proxy and direct, and updates the notification.
      * @param lastZeroSpeed The previous zero speed state.
+     * @param generation The speed poller that owns this update.
      * @return The current zero speed state.
      */
-    private fun updateSpeedNotificationOnce(lastZeroSpeed: Boolean): Boolean {
+    private fun updateSpeedNotificationOnce(lastZeroSpeed: Boolean, generation: Int): Boolean {
         val queryTime = System.currentTimeMillis()
-        val sinceLastQueryIn = (queryTime - lastQueryTime)
+        val sinceLastQueryIn = queryTime - synchronized(lock) {
+            if (generation != speedGeneration) return lastZeroSpeed
+            lastQueryTime
+        }
 
         // If the query interval is too short, skip this round to avoid excessive CPU usage
         if (sinceLastQueryIn < QUERY_INTERVAL_MS) {
-            LogUtil.w(AppConfig.TAG, "Query interval too short: ${sinceLastQueryIn}ms, skipping")
-            lastQueryTime = queryTime
+            synchronized(lock) {
+                if (generation == speedGeneration) lastQueryTime = queryTime
+            }
             return lastZeroSpeed
         }
         val sinceLastQueryInSeconds = sinceLastQueryIn / 1000.0
@@ -262,21 +327,21 @@ object NotificationManager {
         val directTotal = directUplink + directDownlink
         val zeroSpeed = proxyTotal + directTotal == 0L
         if (!zeroSpeed || !lastZeroSpeed) {
-            val text = StringBuilder()
-            appendSpeedString(
-                text, AppConfig.TAG_PROXY,
-                proxyUplink / sinceLastQueryInSeconds,
-                proxyDownlink / sinceLastQueryInSeconds
+            updateNotification(
+                buildSpeedText(
+                    proxyUplink / sinceLastQueryInSeconds,
+                    proxyDownlink / sinceLastQueryInSeconds,
+                    directUplink / sinceLastQueryInSeconds,
+                    directDownlink / sinceLastQueryInSeconds
+                ),
+                proxyTotal,
+                directTotal,
+                generation
             )
-
-            appendSpeedString(
-                text, AppConfig.TAG_DIRECT,
-                directUplink / sinceLastQueryInSeconds,
-                directDownlink / sinceLastQueryInSeconds
-            )
-            updateNotification(text.toString(), proxyTotal, directTotal)
         }
-        lastQueryTime = queryTime
+        synchronized(lock) {
+            if (generation == speedGeneration) lastQueryTime = queryTime
+        }
         return zeroSpeed
     }
 

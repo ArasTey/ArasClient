@@ -115,4 +115,34 @@ class CoreConfigDnsTest {
         )
         assertNull(region)
     }
+
+    @Test
+    fun `user DNS hosts keep IPv6 values and trim surrounding whitespace`() {
+        val parsed = CoreConfigManager.parseUserDnsHosts(
+            " dns.google : 2001:4860:4860::8888 , example.com:1.2.3.4 ",
+        )
+
+        assertEquals(
+            mapOf(
+                "dns.google" to "2001:4860:4860::8888",
+                "example.com" to "1.2.3.4",
+            ),
+            parsed,
+        )
+    }
+
+    @Test
+    fun `user DNS hosts drop malformed and incomplete entries`() {
+        val parsed = CoreConfigManager.parseUserDnsHosts(
+            ", :1.2.3.4, ::1, example.com:, example.org, no-colon, ok.example:2001:db8::1,  :  ",
+        )
+
+        assertEquals(mapOf("ok.example" to "2001:db8::1"), parsed)
+    }
+
+    @Test
+    fun `user DNS hosts are empty when unset or blank`() {
+        assertTrue(CoreConfigManager.parseUserDnsHosts(null).isEmpty())
+        assertTrue(CoreConfigManager.parseUserDnsHosts("  , , ").isEmpty())
+    }
 }

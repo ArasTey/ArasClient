@@ -28,7 +28,7 @@ object AnytlsFmt : FmtBase() {
         config.remarks = Utils.decodeURIComponent(uri.fragment.orEmpty()).let { it.ifEmpty { "none" } }
         config.server = uri.idnHost
         config.serverPort = (uri.port.takeIf { it > 0 } ?: 443).toString()
-        config.password = Utils.decodeURIComponent(uri.userInfo.orEmpty())
+        config.password = uri.userInfo.orEmpty()
 
         // AnyTLS always rides on TLS via the anytls transport.
         config.security = AppConfig.TLS

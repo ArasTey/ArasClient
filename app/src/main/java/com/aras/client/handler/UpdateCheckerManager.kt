@@ -186,13 +186,15 @@ object UpdateCheckerManager {
         // Compare all numeric segments so suffixed tags like "2.3.2-P1" work:
         // "2.3.2-P1" -> [2,3,2,1], "2.3.2" -> [2,3,2], "2.3.2-P2" > "2.3.2-P1" > "2.3.2"
         val numberRegex = Regex("\\d+")
-        val v1 = numberRegex.findAll(version1).map { it.value.toInt() }.toList()
-        val v2 = numberRegex.findAll(version2).map { it.value.toInt() }.toList()
+        // Digits are unbounded: a date-like tag can exceed Int range and a plain
+        // subtraction could overflow the sign, so compare as BigInteger.
+        val v1 = numberRegex.findAll(version1).map { it.value.toBigInteger() }.toList()
+        val v2 = numberRegex.findAll(version2).map { it.value.toBigInteger() }.toList()
+        val zero = java.math.BigInteger.ZERO
 
         for (i in 0 until maxOf(v1.size, v2.size)) {
-            val num1 = v1.getOrElse(i) { 0 }
-            val num2 = v2.getOrElse(i) { 0 }
-            if (num1 != num2) return num1 - num2
+            val cmp = v1.getOrElse(i) { zero }.compareTo(v2.getOrElse(i) { zero })
+            if (cmp != 0) return cmp
         }
         return 0
     }

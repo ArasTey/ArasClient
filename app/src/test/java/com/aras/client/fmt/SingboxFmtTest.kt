@@ -118,6 +118,19 @@ class SingboxFmtTest {
     }
 
     @Test
+    fun `hysteria2 tls fields survive without explicit tls enabled`() {
+        val json = """
+            {"outbounds":[{"type":"hysteria2","tag":"hy","server":"d.example.com","server_port":443,
+              "password":"pw","tls":{"insecure":true,"server_name":"sni.example.com"}}]}
+        """.trimIndent()
+        val link = SingboxFmt.toLinks(json).single()
+        val profile = Hysteria2Fmt.parse(link)!!
+        assertEquals(true, profile.insecure)
+        assertEquals("sni.example.com", profile.sni)
+        assertEquals("tls", profile.security)
+    }
+
+    @Test
     fun `anytls and socks outbounds import`() {
         val json = """
             {"outbounds":[

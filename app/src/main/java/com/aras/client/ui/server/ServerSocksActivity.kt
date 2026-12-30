@@ -7,6 +7,7 @@ import androidx.compose.ui.res.stringResource
 import com.aras.client.R
 import com.aras.client.enums.EConfigType
 import com.aras.client.ui.compose.FormTextField
+import com.aras.client.ui.compose.FormSection
 
 class ServerSocksActivity : BaseServerActivity() {
 
@@ -28,8 +29,12 @@ class ServerSocksActivity : BaseServerActivity() {
             onSaveClick = { saveServer(uiState) }
         ) {
             CommonBasicFields(uiState)
-            SocksProtocolFields(uiState)
-            CommonDialModeField(uiState)
+            FormSection(title = stringResource(R.string.server_section_protocol)) {
+                SocksProtocolFields(uiState)
+            }
+            FormSection(title = stringResource(R.string.server_section_routing)) {
+                CommonDialModeField(uiState)
+            }
 
         }
     }

@@ -3,6 +3,7 @@ package com.aras.client.root
 import android.content.Context
 import com.aras.client.AppConfig
 import com.aras.client.util.LogUtil
+import com.aras.client.util.ProcessCompat
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -36,7 +37,7 @@ object RootShell {
                 .redirectErrorStream(true)
                 .start()
             val output = process.inputStream.bufferedReader().use { it.readText() }
-            val finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS)
+            val finished = ProcessCompat.waitFor(process, timeoutSeconds, TimeUnit.SECONDS)
             if (!finished) {
                 process.destroy()
                 LogUtil.e(AppConfig.TAG, "RootShell: timed out: $command")

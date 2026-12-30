@@ -64,7 +64,11 @@ class PerAppProxyViewModel(application: Application) : BaseViewModel(application
     }
 
     private fun loadBlacklist(): Set<String> {
-        return MmkvManager.decodeSettingsStringSet(AppConfig.PREF_PER_APP_PROXY_SET)?.toSet() ?: emptySet()
+        val self = getApplication<Application>().packageName
+        return MmkvManager.decodeSettingsStringSet(AppConfig.PREF_PER_APP_PROXY_SET)
+            ?.filterNot { it == self }
+            ?.toSet()
+            ?: emptySet()
     }
 
     private fun replaceBlacklist(newBlacklist: Set<String>) {
@@ -99,6 +103,7 @@ class PerAppProxyViewModel(application: Application) : BaseViewModel(application
             try {
                 val apps = withContext(Dispatchers.IO) {
                     val list = AppManagerUtil.loadNetworkAppList(applicationContext)
+                        .filterNot { it.packageName == applicationContext.packageName }
                     sortApps(list)
                 }
                 appsAll = apps

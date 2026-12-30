@@ -9,6 +9,7 @@ import com.aras.client.dto.entities.ProfileItem
 import com.aras.client.enums.EConfigType
 import com.aras.client.extension.toast
 import com.aras.client.ui.compose.FormTextField
+import com.aras.client.ui.compose.FormSection
 
 class ServerTrojanActivity : BaseServerActivity() {
 
@@ -31,7 +32,9 @@ class ServerTrojanActivity : BaseServerActivity() {
             onSaveClick = { saveServer(uiState) }
         ) {
             CommonBasicFields(uiState)
-            TrojanProtocolFields(uiState)
+            FormSection(title = stringResource(R.string.server_section_protocol)) {
+                TrojanProtocolFields(uiState)
+            }
             CommonNetworkFields(uiState, options)
             CommonStreamSecurityFields(
                 state = uiState,

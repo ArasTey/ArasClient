@@ -61,7 +61,7 @@ fun GlassMenuRow(
 ) {
     val palette = LocalGlassPalette.current
     val isTv = LocalTvMode.current
-    val rowShape = if (palette.isLiquid) SquircleShape(12.dp) else RoundedCornerShape(12.dp)
+    val rowShape = RoundedCornerShape(12.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -70,8 +70,8 @@ fun GlassMenuRow(
             .clip(rowShape)
             .tvFocusRing(rowShape, width = 2.dp)
             .clickable(onClick = onClick)
-            .heightIn(min = if (isTv) 52.dp else 42.dp)
-            .padding(horizontal = 10.dp),
+            .heightIn(min = if (isTv) 52.dp else if (palette.isLiquid) 44.dp else 42.dp)
+            .padding(horizontal = if (palette.isLiquid) 12.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (iconRes != null) {

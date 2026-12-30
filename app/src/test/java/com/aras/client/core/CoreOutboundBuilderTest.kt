@@ -50,6 +50,50 @@ class CoreOutboundBuilderTest {
     )
 
     @Test
+    fun `hysteria2 insecure links keep allowInsecure in the generated outbound`() {
+        val profile = com.aras.client.fmt.Hysteria2Fmt.parse(
+            "hysteria2://secret@1.2.3.4:443?insecure=1&sni=example.com#node"
+        )
+
+        val outbound = CoreOutboundBuilder.convert(profile)
+
+        assertNotNull(outbound)
+        assertEquals("hysteria", outbound!!.protocol)
+        assertEquals(NetworkType.HYSTERIA.type, outbound.streamSettings?.network)
+        assertEquals(AppConfig.TLS, outbound.streamSettings?.security)
+        assertEquals(true, outbound.streamSettings?.tlsSettings?.allowInsecure)
+        assertEquals("example.com", outbound.streamSettings?.tlsSettings?.serverName)
+        assertTrue(JsonUtil.toJson(outbound).contains("\"allowInsecure\":true"))
+    }
+
+    @Test
+    fun `clash hysteria2 skip-cert-verify becomes allowInsecure`() {
+        val link = com.aras.client.fmt.ClashYamlFmt.toLinks(
+            "proxies: [{name: hy, type: hysteria2, server: 1.2.3.4, port: 443, password: pw, skip-cert-verify: true}]"
+        ).links.single()
+        val profile = com.aras.client.fmt.Hysteria2Fmt.parse(link)
+
+        assertEquals(true, profile.insecure)
+        val outbound = CoreOutboundBuilder.convert(profile)
+        assertEquals(true, outbound?.streamSettings?.tlsSettings?.allowInsecure)
+    }
+
+    @Test
+    fun `hysteria2 outbound is TLS even when the profile has no security set`() {
+        val item = profile(EConfigType.HYSTERIA2).apply {
+            password = "pw"
+            security = null
+        }
+
+        val outbound = CoreOutboundBuilder.convert(item)
+
+        assertEquals("hysteria", outbound?.protocol)
+        assertEquals(AppConfig.TLS, outbound?.streamSettings?.security)
+        assertNotNull(outbound?.streamSettings?.tlsSettings)
+        assertEquals("pw", outbound?.streamSettings?.hysteriaSettings?.auth)
+    }
+
+    @Test
     fun `anytls outbound carries its password on both settings and transport`() {
         val item = profile(EConfigType.ANYTLS).apply { password = "s3cret" }
 
@@ -195,6 +239,21 @@ class CoreOutboundBuilderTest {
         assertNotNull("expected a list of local addresses", address)
         assertTrue("expected only IPv4 addresses, got $address",
             requireNotNull(address).all { entry -> (entry as? String).orEmpty().none { it == ':' } })
+    }
+
+    @Test
+    fun `vless blank encryption defaults to none for the core`() {
+        for (encryption in listOf(null, "", "   ")) {
+            val item = profile(EConfigType.VLESS).apply {
+                password = "11111111-1111-1111-1111-111111111111"
+                method = encryption
+                network = NetworkType.TCP.type
+            }
+
+            val outbound = CoreOutboundBuilder.convert(item)
+
+            assertEquals("none", outbound?.settings?.encryption)
+        }
     }
 
     @Test

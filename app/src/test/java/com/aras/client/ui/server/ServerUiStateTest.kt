@@ -14,6 +14,24 @@ import org.junit.Test
 class ServerUiStateTest {
 
     @Test
+    fun vlessBlankEncryptionDisplayedAndSavedAsNone() {
+        val blankProfile = ProfileItem.create(EConfigType.VLESS).apply {
+            method = ""
+        }
+        val state = ServerUiState.from(blankProfile)
+        val saved = state.toProfileItem(blankProfile)
+
+        assertEquals("none", state.encryption)
+        assertEquals(EConfigType.VLESS, saved.configType)
+        assertEquals("none", saved.method)
+
+        state.encryption = "  "
+        assertEquals("none", state.toProfileItem(blankProfile).method)
+        state.encryption = " mlkem768x25519plus "
+        assertEquals("mlkem768x25519plus", state.toProfileItem(blankProfile).method)
+    }
+
+    @Test
     fun aRotationKeepsPsiphonAndTorOptionsSwitchedOff() {
         val profile = ProfileItem.create(EConfigType.AETHER)
         val state = ServerUiState.from(profile).apply {

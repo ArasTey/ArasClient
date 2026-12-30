@@ -4,7 +4,6 @@ import android.os.Bundle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,11 +27,9 @@ import com.aras.client.helper.FileChooserHelper
 import com.aras.client.ui.compose.FormActionButton
 import com.aras.client.ui.compose.FormActionStyle
 import com.aras.client.ui.compose.FormNoteText
+import com.aras.client.ui.compose.FormSection
 import com.aras.client.ui.compose.FormTextField
-import com.aras.client.ui.compose.GlassMaterial
 import com.aras.client.ui.compose.LocalGlassPalette
-import com.aras.client.ui.compose.SquircleShape
-import com.aras.client.ui.compose.liquidGlass
 import com.aras.client.util.LogUtil
 import java.security.cert.X509Certificate
 
@@ -70,36 +67,38 @@ class ServerIkev2Activity : BaseServerActivity() {
             title = "IKEv2",
             onSaveClick = { saveServer(uiState) }
         ) {
-            FormTextField(
-                stringResource(R.string.server_lab_remarks),
-                uiState.remarks,
-                { uiState.remarks = it }
-            )
-            FormTextField(
-                stringResource(R.string.server_lab_address),
-                uiState.address,
-                { uiState.address = it }
-            )
-            FormTextField(
-                stringResource(R.string.server_lab_ikev2_username),
-                uiState.username,
-                { uiState.username = it }
-            )
-            FormTextField(
-                stringResource(R.string.server_lab_ikev2_password),
-                uiState.password,
-                { uiState.password = it }
-            )
-            FormTextField(
-                stringResource(R.string.server_lab_ikev2_local_id),
-                uiState.ikev2LocalId,
-                { uiState.ikev2LocalId = it }
-            )
-            FormTextField(
-                stringResource(R.string.server_lab_ikev2_remote_id),
-                uiState.ikev2RemoteId,
-                { uiState.ikev2RemoteId = it }
-            )
+            FormSection(title = stringResource(R.string.server_section_basic)) {
+                FormTextField(
+                    stringResource(R.string.server_lab_remarks),
+                    uiState.remarks,
+                    { uiState.remarks = it }
+                )
+                FormTextField(
+                    stringResource(R.string.server_lab_address),
+                    uiState.address,
+                    { uiState.address = it }
+                )
+                FormTextField(
+                    stringResource(R.string.server_lab_ikev2_username),
+                    uiState.username,
+                    { uiState.username = it }
+                )
+                FormTextField(
+                    stringResource(R.string.server_lab_ikev2_password),
+                    uiState.password,
+                    { uiState.password = it }
+                )
+                FormTextField(
+                    stringResource(R.string.server_lab_ikev2_local_id),
+                    uiState.ikev2LocalId,
+                    { uiState.ikev2LocalId = it }
+                )
+                FormTextField(
+                    stringResource(R.string.server_lab_ikev2_remote_id),
+                    uiState.ikev2RemoteId,
+                    { uiState.ikev2RemoteId = it }
+                )
+            }
             val palette = LocalGlassPalette.current
             val liquid = palette.isLiquid
             val chooseCa: () -> Unit = {
@@ -142,26 +141,10 @@ class ServerIkev2Activity : BaseServerActivity() {
                     }
                 }
             }
-            if (liquid) {
+            FormSection(title = stringResource(R.string.server_section_certificate)) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 4.dp)
-                        .liquidGlass(
-                            palette = palette,
-                            material = GlassMaterial.Regular,
-                            shape = SquircleShape(20.dp),
-                            elevation = 2.dp,
-                        )
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    caContent()
-                }
-            } else {
-                Column(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     caContent()
                 }

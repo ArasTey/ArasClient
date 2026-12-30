@@ -13,6 +13,7 @@ import android.system.OsConstants
 import androidx.core.content.ContextCompat
 import com.aras.client.AppConfig
 import com.aras.client.util.ConnectionStatsManager
+import com.aras.client.util.DnsBootstrap
 import com.aras.client.contracts.IDialerService
 import com.aras.client.contracts.ServiceControl
 import com.aras.client.dto.ConnectionTestResult
@@ -35,9 +36,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import com.aras.client.extension.delay
 import kotlinx.coroutines.launch
-import com.aras.client.core.aether.AetherCore
 import com.aras.client.core.aether.AetherCoreManager
-import com.aras.client.core.mieru.MieruProcessManager
 import com.aras.client.core.CoreCallbackHandler
 import com.aras.client.core.CoreController
 import com.aras.client.core.ProcessFinder
@@ -129,15 +128,13 @@ object CoreServiceManager {
      * VPN is down or neither delay endpoint answers. Both delay endpoints are tried, the
      * same pair the bottom-bar measure uses.
      */
-    fun measureLiveTunnelDelay(timeoutMs: Long = AppConfig.PING_TIMEOUT_MS): Long {
+    fun measureLiveTunnelDelay(timeoutMs: Long = AppConfig.STANDARD_DELAY_TIMEOUT_MS): Long {
         if (!isRunning()) return -1L
-        val deadline = PingTimeout.Deadline(timeoutMs)
+        // The native delay call has its own 12-second bound; each endpoint gets the
+        // full native-compatible budget so a failing first URL cannot starve the second.
         for (second in listOf(false, true)) {
-            val remaining = deadline.remainingMillis()
-            if (remaining <= 0L) return -1L
-            val time = measureCoreDelay(SettingsManager.getDelayTestUrl(second), remaining)
+            val time = measureCoreDelay(SettingsManager.getDelayTestUrl(second), timeoutMs)
             if (time >= 0) return time
-            if (deadline.expired()) return -1L
         }
         return -1L
     }
@@ -171,7 +168,7 @@ object CoreServiceManager {
      * live core state stands alone. A platform IKEv2 session owns the flag too.
      */
     fun isSessionRunning(): Boolean =
-        (coreController.isRunning || IkeV2Manager.isActive()) &&
+        (coreController.isRunning || IkeV2Manager.isActive() || isReloading) &&
             MmkvManager.decodeSettingsBool(AppConfig.PREF_SESSION_RUNNING, true)
 
     private fun markSession(running: Boolean) {
@@ -202,6 +199,8 @@ object CoreServiceManager {
         }
 
         stopDuringStart = false
+        // Never reuse bootstrap answers from an earlier session or network.
+        DnsBootstrap.clearCache()
         try {
             doStartCoreLoop(service, vpnInterface)
             return true
@@ -302,19 +301,21 @@ object CoreServiceManager {
             error("Core failed to start")
         }
 
-        if (browserDialer != null) {
-            browserDialer!!.stop()
+        browserDialer.let {
             browserDialer = null
+            it?.stop()
         }
         when (dialerMode) {
             BrowserDialerMode.OKHTTP -> {
-                browserDialer = DialerNativeService()
-                browserDialer!!.start(service, dialerAddr)
+                val dialer = DialerNativeService()
+                browserDialer = dialer
+                dialer.start(service, dialerAddr)
             }
 
             BrowserDialerMode.WEBVIEW -> {
-                browserDialer = DialerWebviewService()
-                browserDialer!!.start(service, dialerAddr)
+                val dialer = DialerWebviewService()
+                browserDialer = dialer
+                dialer.start(service, dialerAddr)
             }
 
             else -> {}
@@ -368,11 +369,12 @@ object CoreServiceManager {
             }
         }
 
-        // Close existing browser dialer
+        // Close existing browser dialer. Take the reference first: a start still
+        // finishing on another thread may clear or replace it concurrently.
         CoreNativeManager.reconcileBrowserDialer("")
-        if (browserDialer != null) {
-            browserDialer!!.stop()
+        browserDialer.let {
             browserDialer = null
+            it?.stop()
         }
 
         ConnectionStatsManager.onSessionStopped()
@@ -422,6 +424,8 @@ object CoreServiceManager {
             LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core reload start...")
 
             coreController.stopLoop()
+            // Upstream network changed: re-run bootstrap resolution from scratch.
+            DnsBootstrap.clearCache()
             launchCore(service, tunFd, isReload = true)
 
             LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core reload finished")
@@ -430,6 +434,11 @@ object CoreServiceManager {
             val message = e.message?.takeUnless { it.isBlank() } ?: e.javaClass.simpleName
             LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to reload core: $message", e)
             notifyTileState(service, AppConfig.MSG_STATE_START_FAILURE, message)
+            // The old core was already stopped and the replacement did not come up.
+            // End the whole service as well, so the VPN interface, notification or
+            // root routing rules do not outlive a dead core while the UI says stopped.
+            val control = serviceControl?.get()
+            if (control != null) control.stopService() else stopCoreLoop()
             false
         } finally {
             isReloading = false
@@ -482,14 +491,17 @@ object CoreServiceManager {
             val service = getService() ?: return@launch
             val testedGuid = MmkvManager.getSelectServer()
             MmkvManager.clearServerTestCountry(testedGuid.orEmpty())
-            val deadline = PingTimeout.Deadline()
-            var time = -1L
-            var errorStr = ""
-
-            time = measureCoreDelay(SettingsManager.getDelayTestUrl(), deadline.remainingMillis())
-            if (time == -1L && !deadline.expired()) {
-                time = measureCoreDelay(SettingsManager.getDelayTestUrl(true), deadline.remainingMillis())
+            var time = measureCoreDelay(
+                SettingsManager.getDelayTestUrl(),
+                AppConfig.STANDARD_DELAY_TIMEOUT_MS,
+            )
+            if (time == -1L) {
+                time = measureCoreDelay(
+                    SettingsManager.getDelayTestUrl(true),
+                    AppConfig.STANDARD_DELAY_TIMEOUT_MS,
+                )
             }
+            val errorStr = ""
 
             val result = ConnectionTestResult(
                 delayMillis = time,
@@ -547,11 +559,20 @@ object CoreServiceManager {
         override fun shutdown(): Long {
             LogUtil.i(AppConfig.TAG, "StartCore-Manager: CoreCallback shutdown")
             // A core that stops on its own (fatal dial failure, a helper it needs gone)
-            // ends the session without any service path running. Clear the session flag
-            // and refresh the tile here, or it stays lit over a core that is gone.
-            if (!isReloading) {
-                markSession(false)
-                appContext?.let { QSTileService.requestStateRefresh(it) }
+            // ends the session without any service path running. stopCoreLoop() clears
+            // the session flag before asking the core to stop, so a still-set flag here
+            // means the shutdown was not requested: end the service too, or the VPN
+            // interface / notification / root routing rules stay behind while the UI
+            // still says connected. Post to the main thread; shutdown is a native callback.
+            if (isReloading) return 0
+            if (!MmkvManager.decodeSettingsBool(AppConfig.PREF_SESSION_RUNNING, false)) {
+                return 0
+            }
+            markSession(false)
+            appContext?.let { QSTileService.requestStateRefresh(it) }
+            CoroutineScope(Dispatchers.Main).launch {
+                val control = serviceControl?.get()
+                if (control != null) control.stopService() else stopCoreLoop()
             }
             return 0
         }

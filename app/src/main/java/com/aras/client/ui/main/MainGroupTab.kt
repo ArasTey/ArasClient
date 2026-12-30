@@ -54,6 +54,7 @@ import com.aras.client.dto.entities.ServersCache
 import com.aras.client.ui.compose.LocalGlassPalette
 import com.aras.client.ui.compose.GlassMaterial
 import com.aras.client.ui.compose.liquidGlass
+import com.aras.client.ui.compose.tabLens
 import com.aras.client.ui.compose.LocalTvMode
 import com.aras.client.ui.compose.tvFocusRing
 import kotlinx.coroutines.flow.StateFlow
@@ -178,13 +179,7 @@ fun GroupTabBar(
                         .height(tabHeight)
                         .then(
                             if (palette.isLiquid) {
-                                Modifier.liquidGlass(
-                                    palette,
-                                    GlassMaterial.Lens,
-                                    RailShape,
-                                    selected = true,
-                                    elevation = 1.dp,
-                                )
+                                Modifier.tabLens(palette, RailShape)
                             } else {
                                 Modifier.clip(RailShape).background(palette.railSelectedTop)
                             }
@@ -305,7 +300,7 @@ private fun GroupTabItem(
         animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
         label = "tabLabelColor"
     )
-    val countColor = labelColor.copy(alpha = 0.55f)
+    val countColor = labelColor.copy(alpha = if (selected) 0.72f else 0.55f)
 
     Box(
         modifier = Modifier
@@ -343,7 +338,7 @@ private fun GroupTabItem(
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.labelLarge,
-                fontSize = if (isTv) 12.sp else 10.sp,
+                fontSize = if (isTv) 12.sp else if (palette.isLiquid) 11.sp else 10.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                 letterSpacing = 0.sp,
                 color = labelColor,
@@ -356,7 +351,7 @@ private fun GroupTabItem(
                     softWrap = false,
                     overflow = TextOverflow.Clip,
                     style = MaterialTheme.typography.labelLarge,
-                    fontSize = if (isTv) 10.sp else 8.sp,
+                    fontSize = if (isTv) 10.sp else if (palette.isLiquid) 9.sp else 8.sp,
                     fontWeight = FontWeight.Medium,
                     letterSpacing = 0.sp,
                     color = countColor

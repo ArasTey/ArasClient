@@ -35,7 +35,8 @@ object IkeV2Manager {
         MmkvManager.encodeSettings(AppConfig.PREF_SESSION_RUNNING, running)
     }
 
-    fun isSupported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+    /** Ikev2VpnProfile and VpnManager.provisionVpnProfile need Android 11 (API 30). */
+    fun isSupported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
 
     /**
      * The identity the profile presents to the gateway: the dedicated local id, or the
@@ -47,7 +48,7 @@ object IkeV2Manager {
             ?: config.username?.takeIf { it.isNotBlank() }
             ?: config.server.orEmpty().ifBlank { AppConfig.ANG_PACKAGE }
 
-    @RequiresApi(Build.VERSION_CODES.Q)
+    @RequiresApi(Build.VERSION_CODES.R)
     fun buildProfile(config: ProfileItem): Ikev2VpnProfile {
         val builder = Ikev2VpnProfile.Builder(config.server.orEmpty(), localIdentity(config))
         val username = config.username?.takeIf { it.isNotBlank() }
@@ -61,7 +62,7 @@ object IkeV2Manager {
     }
 
     /** The profile's own trust anchor for the gateway certificate, or null for system trust. */
-    @RequiresApi(Build.VERSION_CODES.Q)
+    @RequiresApi(Build.VERSION_CODES.R)
     private fun caCertificate(config: ProfileItem): X509Certificate? =
         config.ikev2CaCert?.takeIf { it.isNotBlank() }?.let { encoded ->
             runCatching {
@@ -90,7 +91,7 @@ object IkeV2Manager {
      * platform VPN can be started straight away.
      */
     fun provisionIntent(context: Context, config: ProfileItem): Intent? {
-        if (!isSupported()) return null
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
         return try {
             val vpnManager = context.getSystemService(VpnManager::class.java)
             vpnManager?.provisionVpnProfile(buildProfile(config))
@@ -105,11 +106,19 @@ object IkeV2Manager {
      * readable error, or null on success.
      */
     fun start(context: Context, config: ProfileItem): String? {
-        if (!isSupported()) return context.getString(R.string.toast_ikev2_requires_android10)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return context.getString(R.string.toast_ikev2_requires_android10)
+        }
         return try {
             val vpnManager = context.getSystemService(VpnManager::class.java)
                 ?: return context.getString(R.string.toast_failure)
-            vpnManager.startProvisionedVpnProfileSession()
+            // startProvisionedVpnProfileSession() only exists on Android 13+; earlier
+            // releases start the already provisioned profile through the API 30 method.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                vpnManager.startProvisionedVpnProfileSession()
+            } else {
+                vpnManager.startProvisionedVpnProfile()
+            }
             markSession(true)
             LogUtil.i(AppConfig.TAG, "IkeV2: Platform session started for ${describe(config)}")
             null
@@ -121,7 +130,7 @@ object IkeV2Manager {
 
     /** Ends the platform IKE session, if one was started for this app. */
     fun stop(context: Context) {
-        if (!isSupported()) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         try {
             context.getSystemService(VpnManager::class.java)?.stopProvisionedVpnProfile()
         } catch (e: Exception) {

@@ -1,7 +1,6 @@
 package com.aras.client.fmt
 
 import com.aras.client.util.Utils
-import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import java.util.Base64
@@ -198,10 +197,11 @@ object SingboxFmt {
 
             "hysteria2" -> {
                 val query = linkedMapOf<String, String>()
-                if (tlsEnabled) {
-                    tls.string("server_name")?.let { query["sni"] = it }
-                    if (tls.bool("insecure") == true) query["insecure"] = "1"
-                }
+                // Hysteria2 is always TLS; some generators omit tls.enabled, but
+                // the tls block still carries server_name/insecure and dropping it
+                // made the imported node fail certificate verification.
+                tls.string("server_name")?.let { query["sni"] = it }
+                if (tls.bool("insecure") == true) query["insecure"] = "1"
                 outbound.obj("obfs")?.let { obfs ->
                     require(obfs.string("type") == "salamander") {
                         "Unsupported hysteria2 obfs type"

@@ -13,7 +13,6 @@ import android.webkit.URLUtil
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import com.aras.client.AppConfig
-import com.aras.client.AppConfig.LOOPBACK
 import com.aras.client.BuildConfig
 import java.io.IOException
 import java.net.ServerSocket
@@ -259,6 +258,19 @@ object Utils {
         val scheme = s.substringBefore(':', missingDelimiterValue = "")
         if (scheme.isEmpty() || !s.contains(':')) return false
         return scheme.first().isLetter() && scheme.all { it.isLetterOrDigit() || it == '+' || it == '-' }
+    }
+
+    /**
+     * Splits a comma-separated DNS server setting into core-usable entries.
+     *
+     * Entries are trimmed before validation: a value like " 1.1.1.1, https://dns.example/dns-query"
+     * was previously dropped whole (falling back to the default server) because the leading
+     * space failed [isPureIpAddress]/[isCoreDNSAddress].
+     */
+    fun parseDnsServers(raw: String): List<String> {
+        return raw.split(",")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && (isPureIpAddress(it) || isCoreDNSAddress(it)) }
     }
 
     /**

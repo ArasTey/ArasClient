@@ -81,7 +81,8 @@ class QSTileService : TileService() {
         // The handlers must outlive the panel: a tap closes it almost at once, and
         // clearing the pending state checks here meant a start that never came up
         // left the tile lit over a stopped client, and vice versa.
-        if (receiverRegistered) {            try {
+        if (receiverRegistered) {
+            try {
                 applicationContext.unregisterReceiver(mMsgReceive)
             } catch (e: Exception) {
                 LogUtil.e(AppConfig.TAG, "Failed to unregister receiver", e)

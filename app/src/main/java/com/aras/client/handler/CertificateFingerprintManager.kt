@@ -5,7 +5,7 @@ import com.aras.client.dto.CertSha256Request
 import com.aras.client.dto.CertSha256Result
 import com.aras.client.dto.entities.ProfileItem
 import com.aras.client.enums.EConfigType
-import com.aras.client.util.HttpUtil
+import com.aras.client.util.DnsBootstrap
 import com.aras.client.util.JsonUtil
 import com.aras.client.util.LogUtil
 import com.aras.client.core.ArasCore
@@ -70,10 +70,18 @@ object CertificateFingerprintManager {
         if (Utils.isPureIpAddress(server) || !Utils.isDomainName(server)) return server
 
         val preferIpv6 = MmkvManager.decodeSettingsBool(AppConfig.PREF_PREFER_IPV6)
-        return HttpUtil.resolveHostToIP(server, preferIpv6)
-            ?.firstOrNull()
-            ?.takeIf { it.isNotBlank() }
-            ?: server
+        val resolved = DnsBootstrap.resolveHost(server, preferIpv6)
+        val first = resolved.ips.firstOrNull()?.takeIf { it.isNotBlank() }
+        if (first != null) {
+            val logLine = "Resolved fingerprint host $server via ${resolved.source}" +
+                (resolved.provider?.let { " provider=$it" } ?: "") + ": ${resolved.ips.joinToString()}"
+            if (resolved.source == DnsBootstrap.Source.SYSTEM) {
+                LogUtil.w(AppConfig.TAG, logLine)
+            } else {
+                LogUtil.i(AppConfig.TAG, logLine)
+            }
+        }
+        return first ?: server
     }
 
     private fun inferServerName(profile: ProfileItem): String? {

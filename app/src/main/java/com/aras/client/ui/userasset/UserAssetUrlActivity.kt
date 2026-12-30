@@ -49,7 +49,7 @@ class UserAssetUrlActivity : BaseComponentActivity() {
 
         val assetItem = MmkvManager.decodeAsset(editAssetId)
         val assetUrlQrcode = intent.getStringExtra(ASSET_URL_QRCODE)
-        val assetNameQrcode = File(assetUrlQrcode.toString()).name
+        val assetNameQrcode = sanitizeAssetFileName(File(assetUrlQrcode.toString()).name)
 
         when {
             assetItem != null -> {
@@ -84,6 +84,10 @@ class UserAssetUrlActivity : BaseComponentActivity() {
     private fun saveServer(remarks: String, url: String): Boolean {
         if (TextUtils.isEmpty(remarks)) {
             toast(R.string.sub_setting_remarks)
+            return false
+        }
+        if (!isLocalAssetFileName(remarks)) {
+            toast(R.string.toast_failure)
             return false
         }
         if (TextUtils.isEmpty(url)) {

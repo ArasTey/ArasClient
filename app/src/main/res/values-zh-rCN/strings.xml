@@ -544,4 +544,17 @@
     <string name="server_obfs_type">混淆类型</string>
     <string name="server_lab_min_packet_size">最小数据包大小（可选，默认 512）</string>
     <string name="server_lab_max_packet_size">最大数据包大小（可选，默认 1200）</string>
+    <string name="aether_key_prompt_title">获取 WARP 密钥？</string>
+    <string name="aether_key_prompt_message">此 Aether 配置文件尚无 WARP 密钥。现在获取吗？注册密钥会联系 Cloudflare 的 API，并且需要互联网连接。</string>
+    <string name="aether_key_prompt_working_title">正在获取 WARP 密钥</string>
+    <string name="aether_key_prompt_working_message">正在向 Cloudflare 注册新密钥。这最多可能需要两分钟。</string>
+    <string name="aether_key_prompt_approve">同意</string>
+    <string name="aether_key_prompt_reject">拒绝</string>
+    <string name="custom_editor_lines">%1$d 行</string>
+    <string name="server_section_basic">服务器</string>
+    <string name="server_section_protocol">协议</string>
+    <string name="server_section_security">流安全</string>
+    <string name="server_section_routing">路由</string>
+    <string name="server_section_connection">连接</string>
+    <string name="server_section_certificate">证书</string>
 </resources>

@@ -95,15 +95,19 @@ object AetherScanner {
                 return false
             }
             // An old core spells endpoint and acceptance on one line; matches() reads
-            // such a line only when ruled.
-            val named = matches(protocol, line, ruled) ?: parse(protocol, line)
+            // such a line only when ruled (or when no exit rule is set).
+            val acceptedLine = matches(protocol, line, ruled)
+            val named = acceptedLine ?: parse(protocol, line)
             if (named != null) {
                 if (!ruled) {
                     answer = named
                     return true
                 }
                 pending = named
-                if (exitOk) {
+                // A line that carried both the endpoint and its acceptance vouches
+                // for itself; do not wait for a separate acceptance line that an old
+                // core never prints.
+                if (acceptedLine != null || exitOk) {
                     answer = named
                     return true
                 }

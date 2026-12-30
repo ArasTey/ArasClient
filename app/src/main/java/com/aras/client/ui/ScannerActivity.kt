@@ -396,6 +396,7 @@ fun CameraXPreview(
 
     DisposableEffect(lifecycleOwner) {
         val analysisExecutor = Executors.newSingleThreadExecutor()
+        var disposed = false
         var cameraProvider: ProcessCameraProvider? = null
         var camera: Camera? = null
 
@@ -426,16 +427,18 @@ fun CameraXPreview(
         cameraProviderFuture.addListener(
             {
                 try {
-                    cameraProvider = cameraProviderFuture.get()
-                    cameraProvider?.unbindAll()
+                    val provider = cameraProviderFuture.get()
+                    if (disposed) return@addListener
+                    cameraProvider = provider
+                    provider.unbindAll()
                     val selector = when {
-                        cameraProvider?.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) == true ->
+                        provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) ->
                             CameraSelector.DEFAULT_BACK_CAMERA
-                        cameraProvider?.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA) == true ->
+                        provider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA) ->
                             CameraSelector.DEFAULT_FRONT_CAMERA
                         else -> CameraSelector.Builder().addCameraFilter { cameras -> cameras.take(1) }.build()
                     }
-                    camera = cameraProvider?.bindToLifecycle(
+                    camera = provider.bindToLifecycle(
                         lifecycleOwner,
                         selector,
                         preview,
@@ -452,7 +455,9 @@ fun CameraXPreview(
         )
 
         onDispose {
+            disposed = true
             cameraProvider?.unbindAll()
+            camera = null
             analysisExecutor.shutdownNow()
         }
     }

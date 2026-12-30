@@ -58,7 +58,6 @@ import com.aras.client.ui.base.HelperBaseComponentActivity
 import com.aras.client.ui.compose.AppDropdownMenuItems
 import com.aras.client.ui.compose.GlassMaterial
 import com.aras.client.ui.compose.LocalGlassPalette
-import com.aras.client.ui.compose.SquircleShape
 import com.aras.client.ui.compose.liquidGlass
 import com.aras.client.ui.compose.AppTopBar
 import com.aras.client.ui.compose.DeleteConfirmDialog
@@ -66,6 +65,7 @@ import com.aras.client.ui.compose.ItemDivider
 import com.aras.client.ui.compose.SettingsListItem
 import com.aras.client.ui.compose.NavigationBarsBottomPadding
 import com.aras.client.ui.compose.verticalScrollbar
+import com.aras.client.util.BoundedInput
 import com.aras.client.util.LogUtil
 import com.aras.client.util.Utils
 import kotlinx.coroutines.Dispatchers
@@ -73,8 +73,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.text.DateFormat
 import java.util.Date
+
+private const val MAX_USER_ASSET_BYTES = 64L * 1024 * 1024
 
 private enum class AddAssetMenuAction(@StringRes val labelRes: Int) {
     File(R.string.menu_item_add_file),
@@ -152,17 +155,17 @@ class UserAssetActivity : HelperBaseComponentActivity() {
 
             val assetId = Utils.getUuid()
             runCatching {
-                val assetItem = AssetUrlItem(
-                    getCursorName(uri) ?: uri.toString(),
-                    "file"
-                )
+                val fileName = sanitizeAssetFileName(getCursorName(uri) ?: uri.toString())
+                val assetItem = AssetUrlItem(fileName, "file")
 
                 val assetList = MmkvManager.decodeAssetUrls()
                 if (assetList.any { it.assetUrl.remarks == assetItem.remarks && it.guid != assetId }) {
                     toast(R.string.msg_remark_is_duplicate)
                 } else {
                     MmkvManager.encodeAsset(assetId, assetItem)
-                    copyFile(uri)
+                    copyFile(uri, fileName)
+                    toastSuccess(R.string.toast_success)
+                    refreshData()
                 }
             }.onFailure {
                 toastError(R.string.toast_asset_copy_failed)
@@ -171,14 +174,21 @@ class UserAssetActivity : HelperBaseComponentActivity() {
         }
     }
 
-    private fun copyFile(uri: Uri): String {
-        val targetFile = File(extDir, getCursorName(uri) ?: uri.toString())
-        contentResolver.openInputStream(uri).use { inputStream ->
-            targetFile.outputStream().use { fileOut ->
-                inputStream?.copyTo(fileOut)
-                toastSuccess(R.string.toast_success)
-                refreshData()
+    private fun copyFile(uri: Uri, fileName: String): String {
+        val targetFile = File(extDir, fileName)
+        try {
+            val inputStream = contentResolver.openInputStream(uri)
+                ?: throw IOException("Unable to open input stream for $uri")
+            inputStream.use { input ->
+                targetFile.outputStream().use { fileOut ->
+                    if (!BoundedInput.copyTo(input, fileOut, MAX_USER_ASSET_BYTES)) {
+                        throw IOException("Asset exceeds the size limit")
+                    }
+                }
             }
+        } catch (e: Exception) {
+            targetFile.delete()
+            throw e
         }
         return targetFile.path
     }
@@ -282,12 +292,12 @@ internal fun UserAssetScreen(
                             onDismissRequest = { showAddMenu = false },
                             containerColor = if (LocalGlassPalette.current.isLiquid) Color.Transparent else MaterialTheme.colorScheme.surface,
                             offset = DpOffset(x = 0.dp, y = 0.dp),
-                            shape = if (LocalGlassPalette.current.isLiquid) SquircleShape(16.dp) else androidx.compose.material3.MenuDefaults.shape,
+                            shape = androidx.compose.material3.MenuDefaults.shape,
                             modifier = Modifier
                                 .wrapContentWidth(Alignment.End)
                                 .then(
                                     if (LocalGlassPalette.current.isLiquid)
-                                        Modifier.liquidGlass(LocalGlassPalette.current, GlassMaterial.Dark, SquircleShape(16.dp), elevation = 12.dp)
+                                        Modifier.liquidGlass(LocalGlassPalette.current, GlassMaterial.Dark, androidx.compose.material3.MenuDefaults.shape, elevation = 12.dp)
                                     else Modifier
                                 )
                         ) {

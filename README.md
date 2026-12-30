@@ -281,7 +281,7 @@ These components allow the Android client, native networking layer and proxy cor
 
 ---
 
-## 🤖 AI / Developer Documentation
+## Developer Documentation
 
 Documentation for working on the codebase itself:
 

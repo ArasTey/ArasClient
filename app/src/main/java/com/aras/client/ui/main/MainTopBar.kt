@@ -34,8 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import com.aras.client.ui.compose.LocalTvMode
-import com.aras.client.ui.compose.tvFocusRing
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -46,7 +45,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,16 +53,17 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aras.client.R
-import com.aras.client.ui.compose.LocalGlassPalette
 import com.aras.client.ui.compose.GlassMaterial
-import com.aras.client.ui.compose.SquircleShape
+import com.aras.client.ui.compose.LocalGlassPalette
+import com.aras.client.ui.compose.LocalTvMode
 import com.aras.client.ui.compose.liquidGlass
+import com.aras.client.ui.compose.tvFocusRing
 
 /**
- * Compact glyph-only top bar, matching the approved mockup: the menu sits alone
- * against the screen edge, the wordmark travels next to the action cluster, and
- * the actions run up to the opposite edge. No material button chrome — glyphs
- * only, with a small dot under the active one.
+ * Native iOS 26 top bar: the wordmark sits directly on the canvas and each
+ * action is its own circular button — a clear glass disc in Glass mode, a
+ * plain tinted glyph in Normal mode. An open menu turns its anchor into the
+ * active blue gradient lens.
  */
 @Composable
 fun MainTopBar(
@@ -79,6 +78,7 @@ fun MainTopBar(
     onMoreMenuAction: (MainMoreMenuAction) -> Unit
 ) {
     var showImportMenu by remember { mutableStateOf(false) }
+    var showManualProtocolMenu by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var importAnchor by remember { mutableStateOf<DropdownAnchor?>(null) }
     var moreAnchor by remember { mutableStateOf<DropdownAnchor?>(null) }
@@ -105,8 +105,21 @@ fun MainTopBar(
         ImportMenuContent(
             onAction = { action ->
                 showImportMenu = false
+                if (action == MainAction.ImportManualMenu) {
+                    showManualProtocolMenu = true
+                } else {
+                    onAction(action)
+                }
+            },
+        )
+    }
+    if (showManualProtocolMenu) {
+        ManualProtocolMenuDialog(
+            onDismiss = { showManualProtocolMenu = false },
+            onAction = { action ->
+                showManualProtocolMenu = false
                 onAction(action)
-            }
+            },
         )
     }
     AnchoredDropdown(
@@ -123,97 +136,93 @@ fun MainTopBar(
     val palette = LocalGlassPalette.current
     val ink = MaterialTheme.colorScheme.onSurface
     val isTv = LocalTvMode.current
-
     val liquid = palette.isLiquid
+
     Column(
         Modifier
             .fillMaxWidth()
             .statusBarsPadding()
             .then(
-                if (liquid) Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 6.dp)
+                if (liquid) Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)
                 else Modifier
             )
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(
-                    if (liquid) {
-                        Modifier
-                            .liquidGlass(palette, GlassMaterial.Regular, SquircleShape(25.dp), elevation = 4.dp)
-                            .padding(horizontal = 6.dp)
-                    } else Modifier
-                )
-        ) {
-        if (showSearch) {
+        // The chrome reads left-to-right even in an RTL UI: this is a tool
+        // strip, not prose. Both modes share the same geometry (back/menu,
+        // flexible middle, then the add and ⋮ management actions) so switching
+        // into Search never hides the menus or replaces the whole bar.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (isTv) 60.dp else 50.dp)
-                    .padding(start = 10.dp, end = 8.dp),
+                    .height(if (isTv) 60.dp else if (liquid) 54.dp else 50.dp)
+                    .padding(
+                        start = if (liquid) 2.dp else 10.dp,
+                        end = if (liquid) 2.dp else 8.dp,
+                    ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TopBarGlyph(
-                    iconRes = R.drawable.ic_arrow_back_24dp,
-                    contentDescription = stringResource(R.string.acc_back),
-                    tint = ink.copy(alpha = 0.92f),
-                    glyphSize = 21.dp,
-                    onClick = onSearchClose
-                )
-                Spacer(Modifier.width(4.dp))
-                TopBarSearchField(
-                    query = searchQuery,
-                    onQueryChange = onSearchQueryChange,
-                    placeholder = stringResource(R.string.menu_item_search),
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        } else {
-            // The chrome reads left-to-right even in an RTL UI: this is a tool
-            // strip, not prose — menu, wordmark, then the action cluster.
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(if (isTv) 60.dp else 50.dp)
-                        .padding(start = 10.dp, end = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                if (showSearch) {
+                    TopBarGlyph(
+                        iconRes = R.drawable.ic_arrow_back_24dp,
+                        contentDescription = stringResource(R.string.acc_back),
+                        tint = ink.copy(alpha = 0.9f),
+                        glyphSize = 20.dp,
+                        onClick = onSearchClose
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    // The field only takes the space between the actions, so the
+                    // groups and the highlighted config list stay visible below.
+                    TopBarSearchField(
+                        query = searchQuery,
+                        onQueryChange = onSearchQueryChange,
+                        placeholder = stringResource(R.string.menu_item_search),
+                        clearContentDescription = stringResource(R.string.action_close),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(if (liquid) 5.dp else 4.dp))
+                } else {
                     TopBarGlyph(
                         iconRes = R.drawable.ic_menu_24dp,
                         contentDescription = stringResource(R.string.acc_open_menu),
-                        tint = ink.copy(alpha = 0.92f),
+                        tint = ink.copy(alpha = 0.9f),
                         glyphSize = 20.dp,
                         onClick = onMenuClick
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(if (liquid) 8.dp else 6.dp))
                     Wordmark(palette.accent, ink)
                     Spacer(Modifier.weight(1f))
                     TopBarGlyph(
                         iconRes = R.drawable.ic_search_24dp,
                         contentDescription = stringResource(R.string.acc_search),
-                        tint = ink.copy(alpha = 0.72f),
-                        glyphSize = 18.dp,
+                        tint = ink.copy(alpha = 0.78f),
+                        glyphSize = 20.dp,
                         onClick = { onSearchToggle(true) }
                     )
-                    TopBarGlyph(
-                        iconRes = R.drawable.ic_add_24dp,
-                        contentDescription = stringResource(R.string.acc_add),
-                        tint = ink.copy(alpha = 0.72f),
-                        glyphSize = 18.dp,
-                        modifier = Modifier
-                            .onGloballyPositioned { importAnchor = anchorOf(it) },
-                        onClick = { showImportMenu = true }
-                    )
-                    TopBarGlyph(
-                        iconRes = R.drawable.ic_more_vert_24dp,
-                        contentDescription = stringResource(R.string.acc_more),
-                        tint = ink.copy(alpha = 0.72f),
-                        glyphSize = 18.dp,
-                        modifier = Modifier.onGloballyPositioned { moreAnchor = anchorOf(it) },
-                        onClick = { showMenu = true }
-                    )
+                    Spacer(Modifier.width(if (liquid) 5.dp else 0.dp))
                 }
+                // Management tools stay reachable in both modes: add/import and
+                // the ⋮ menu anchor to these same glyphs while Search is open.
+                TopBarGlyph(
+                    iconRes = R.drawable.ic_add_24dp,
+                    contentDescription = stringResource(R.string.acc_add),
+                    tint = if (showImportMenu) Color.White else ink.copy(alpha = 0.78f),
+                    glyphSize = 20.dp,
+                    active = showImportMenu,
+                    modifier = Modifier
+                        .onGloballyPositioned { importAnchor = anchorOf(it) },
+                    onClick = { showImportMenu = true }
+                )
+                Spacer(Modifier.width(if (liquid) 5.dp else 0.dp))
+                TopBarGlyph(
+                    iconRes = R.drawable.ic_more_vert_24dp,
+                    contentDescription = stringResource(R.string.acc_more),
+                    tint = if (showMenu) Color.White else ink.copy(alpha = 0.78f),
+                    glyphSize = 20.dp,
+                    active = showMenu,
+                    modifier = Modifier.onGloballyPositioned { moreAnchor = anchorOf(it) },
+                    onClick = { showMenu = true }
+                )
             }
         }
         if (isLoading) {
@@ -226,27 +235,33 @@ fun MainTopBar(
                 trackColor = Color.Transparent
             )
         }
-        }
     }
 }
 
 @Composable
 private fun Wordmark(accent: Color, ink: Color) {
+    val palette = LocalGlassPalette.current
+    val size = when {
+        !palette.isLiquid -> 19.sp
+        palette.isDark -> 20.5.sp
+        else -> 21.5.sp
+    }
+    val tracking = if (palette.isLiquid) (-0.5).sp else (-0.4).sp
     // The brand reads the same in every language, so this Row stays LTR.
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "Aras",
-                fontSize = 19.sp,
+                fontSize = size,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.4).sp,
+                letterSpacing = tracking,
                 color = ink
             )
             Text(
                 "Client",
-                fontSize = 19.sp,
+                fontSize = size,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.4).sp,
+                letterSpacing = tracking,
                 color = accent
             )
         }
@@ -260,13 +275,38 @@ private fun TopBarGlyph(
     tint: Color,
     glyphSize: Dp,
     modifier: Modifier = Modifier,
+    active: Boolean = false,
     onClick: () -> Unit
 ) {
+    val palette = LocalGlassPalette.current
+    val liquid = palette.isLiquid
+    val dark = palette.isDark
+    val tv = LocalTvMode.current
+    val shape = CircleShape
+    val size = if (tv) 48.dp else if (liquid) (if (dark) 42.dp else 44.dp) else 36.dp
+    val face = when {
+        !liquid -> Modifier.clip(shape)
+        active -> Modifier
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    if (dark) listOf(Color(0xFF52A8FF), Color(0xFF0E70EE))
+                    else listOf(Color(0xFF3C9CFF), Color(0xFF0068EC))
+                ),
+                shape
+            )
+            .border(0.9.dp, Color.White.copy(alpha = 0.42f), shape)
+        else -> Modifier
+            .liquidGlass(palette, GlassMaterial.Clear, shape, elevation = 2.dp)
+            .clip(shape)
+            .background(if (dark) palette.glassTop else Color(0xADFFFFFF), shape)
+            .border(0.8.dp, if (dark) palette.glassBorder else Color(0x140D1628), shape)
+    }
     Box(
         modifier = modifier
-            .size(if (LocalTvMode.current) 48.dp else 36.dp)
-            .clip(CircleShape)
-            .tvFocusRing(CircleShape, width = 2.5.dp, focusScale = 1.08f)
+            .size(size)
+            .then(face)
+            .tvFocusRing(shape, width = 2.5.dp, focusScale = 1.08f)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -274,9 +314,7 @@ private fun TopBarGlyph(
             painter = painterResource(iconRes),
             contentDescription = contentDescription,
             tint = tint,
-            modifier = Modifier.size(
-                if (LocalTvMode.current) glyphSize + 4.dp else glyphSize
-            )
+            modifier = Modifier.size(if (tv) glyphSize + 4.dp else glyphSize)
         )
     }
 }
@@ -286,9 +324,12 @@ private fun TopBarSearchField(
     query: String,
     onQueryChange: (String) -> Unit,
     placeholder: String,
+    clearContentDescription: String,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalGlassPalette.current
+    val liquid = palette.isLiquid
+    val dark = palette.isDark
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
     val shape = RoundedCornerShape(999.dp)
@@ -303,35 +344,60 @@ private fun TopBarSearchField(
         cursorBrush = SolidColor(palette.accent),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         modifier = modifier
-            .height(38.dp)
+            .height(if (liquid) 40.dp else 38.dp)
             .then(
-                if (palette.isLiquid) {
-                    Modifier.liquidGlass(palette, GlassMaterial.Clear, shape, elevation = 0.dp)
-                } else {
+                if (!liquid) {
                     Modifier
                         .clip(shape)
                         .background(palette.glassTop)
                         .border(0.8.dp, palette.glassBorder, shape)
+                } else {
+                    Modifier
+                        .liquidGlass(palette, GlassMaterial.Clear, shape, elevation = 0.dp)
+                        .clip(shape)
+                        .background(if (dark) palette.glassTop else Color(0xADFFFFFF), shape)
+                        .border(0.8.dp, if (dark) palette.glassBorder else Color(0x140D1628), shape)
                 }
             )
             .focusRequester(focusRequester)
-            .padding(horizontal = 14.dp),
+            .padding(start = 14.dp, end = if (query.isNotEmpty()) 4.dp else 14.dp),
         decorationBox = { innerTextField ->
-            Box(
+            Row(
                 Modifier.fillMaxSize(),
-                contentAlignment = Alignment.CenterStart
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                if (query.isEmpty()) {
-                    Text(
-                        text = placeholder,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontSize = 13.sp,
-                        color = palette.faint,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                Box(
+                    Modifier.weight(1f),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = placeholder,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontSize = 13.sp,
+                            color = palette.faint,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    innerTextField()
                 }
-                innerTextField()
+                if (query.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .size(if (LocalTvMode.current) 40.dp else 30.dp)
+                            .clip(CircleShape)
+                            .clickable { onQueryChange("") },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_close_24dp),
+                            contentDescription = clearContentDescription,
+                            tint = palette.faint,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
             }
         }
     )

@@ -28,7 +28,7 @@ object MieruFmt : FmtBase() {
         config.server = uri.idnHost
         config.serverPort = uri.port.takeIf { it > 0 }?.toString()
 
-        val userInfo = Utils.decodeURIComponent(uri.userInfo.orEmpty())
+        val userInfo = uri.userInfo.orEmpty()
         if (userInfo.isNotEmpty()) {
             val split = userInfo.indexOf(':')
             if (split > 0) {

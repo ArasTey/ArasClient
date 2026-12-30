@@ -138,6 +138,18 @@ class AetherScannerTest {
     }
 
     @Test
+    fun `a ruled scan accepts an old core line that names the endpoint and its acceptance together`() {
+        val watcher = AetherScanner.Watcher(AetherProtocol.WIREGUARD, ruled = true)
+
+        assertTrue(
+            watcher.evaluate(
+                "[-] selected WireGuard endpoint 162.159.196.1:2408 exit location DE accepted"
+            )
+        )
+        assertEquals("162.159.196.1:2408", watcher.answer?.endpoint?.toString())
+    }
+
+    @Test
     fun `a ruled scan throws a candidate away when the exit is rejected`() {
         val watcher = AetherScanner.Watcher(AetherProtocol.WIREGUARD, ruled = true)
 

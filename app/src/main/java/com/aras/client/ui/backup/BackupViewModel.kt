@@ -12,6 +12,7 @@ import com.aras.client.handler.SettingsChangeManager
 import com.aras.client.handler.WebDavManager
 import com.aras.client.ui.base.BaseViewModel
 import com.aras.client.ui.base.ViewModelEvent
+import com.aras.client.util.BoundedInput
 import com.aras.client.util.LogUtil
 import com.aras.client.util.ZipUtil
 import kotlinx.coroutines.CancellationException
@@ -144,11 +145,12 @@ class BackupViewModel(application: Application) : BaseViewModel(application) {
                 var tempFile: File? = null
                 try {
                     tempFile = File(cacheDir.absolutePath, "${System.currentTimeMillis()}.zip")
-                    app.contentResolver.openInputStream(uri)?.use { input ->
+                    val copied = app.contentResolver.openInputStream(uri)?.use { input ->
                         tempFile.outputStream().use { fileOut ->
-                            input.copyTo(fileOut)
+                            BoundedInput.copyTo(input, fileOut, ZipUtil.MAX_ARCHIVE_BYTES)
                         }
                     } ?: throw IOException("Unable to open input stream for Uri: $uri")
+                    if (!copied) throw IOException("Backup archive exceeds the size limit")
 
                     val success = performRestore(cacheDir, tempFile)
                     if (success) {

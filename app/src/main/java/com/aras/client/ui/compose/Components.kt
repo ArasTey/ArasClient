@@ -168,7 +168,7 @@ private fun LiquidAppTopBar(
     titleContent: (@Composable () -> Unit)?,
 ) {
     val palette = LocalGlassPalette.current
-    val barShape = remember { SquircleShape(22.dp) }
+    val barShape = remember { RoundedCornerShape(22.dp) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -298,7 +298,7 @@ fun AppListItem(
     val context = LocalContext.current
     val palette = LocalGlassPalette.current
     val liquid = palette.isLiquid
-    val itemShape = remember { SquircleShape(16.dp) }
+    val itemShape = remember { RoundedCornerShape(16.dp) }
     val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
@@ -308,10 +308,10 @@ fun AppListItem(
                     Modifier
                         .padding(horizontal = 12.dp, vertical = 3.dp)
                         .pressScale(interactionSource, 0.985f)
-                        .liquidGlass(palette, GlassMaterial.Regular, itemShape, elevation = 1.dp)
+                        .matteSurface(palette, itemShape, elevation = 4.dp)
                 } else Modifier
             )
-            .tvFocusRing(if (liquid) itemShape else RoundedCornerShape(12.dp), width = 2.dp)
+            .tvFocusRing(itemShape, width = 2.dp)
             .clickable(interactionSource = interactionSource) { onCheckedChange(!checked) }
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically

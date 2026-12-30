@@ -1,5 +1,6 @@
 package com.aras.client.ui.server
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -54,17 +55,16 @@ import com.aras.client.ui.compose.FormActionStyle
 import com.aras.client.ui.compose.FormCheckboxRow
 import com.aras.client.ui.compose.FormDialogTextField
 import com.aras.client.ui.compose.FormDropdownField
+import com.aras.client.ui.compose.FormSection
 import com.aras.client.ui.compose.FormNoteText
 import com.aras.client.ui.compose.FormRadioIndicator
 import com.aras.client.ui.compose.FormTextField
 import com.aras.client.ui.compose.FormToggleField
-import com.aras.client.ui.compose.GlassMaterial
 import com.aras.client.ui.compose.LocalGlassPalette
-import com.aras.client.ui.compose.SquircleShape
 import com.aras.client.ui.compose.appDialogContainerColor
 import com.aras.client.ui.compose.appDialogModifier
 import com.aras.client.ui.compose.appDialogShape
-import com.aras.client.ui.compose.liquidGlass
+import com.aras.client.ui.compose.matteSurface
 import com.aras.client.ui.compose.pressScale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -104,6 +104,7 @@ class ServerPsiphonActivity : BaseServerActivity() {
                 saveServer(uiState)
             }
         ) {
+            FormSection(title = stringResource(R.string.server_section_connection)) {
             FormTextField(
                 stringResource(R.string.server_lab_remarks),
                 uiState.remarks,
@@ -165,6 +166,7 @@ class ServerPsiphonActivity : BaseServerActivity() {
                 text = stringResource(R.string.server_lab_psiphon_note),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             )
+            }
         }
     }
 
@@ -199,6 +201,7 @@ private fun PsiphonCdnSetsField(state: ServerUiState) {
         title = stringResource(R.string.aether_psiphon_cdn_sets),
         expanded = expanded,
         onExpandedChange = { expanded = it },
+        embedded = true,
     )
     FormNoteText(
         text = if (chosen.isEmpty()) {
@@ -258,13 +261,13 @@ private fun RegionPickerField(value: String, onPick: (String) -> Unit) {
         )
         Spacer(Modifier.height(4.dp))
         if (liquid) {
-            val shape = remember { SquircleShape(18.dp) }
+            val shape = remember { RoundedCornerShape(16.dp) }
             val interactionSource = remember { MutableInteractionSource() }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .pressScale(interactionSource, 0.985f)
-                    .liquidGlass(palette, GlassMaterial.Regular, shape, elevation = 2.dp)
+                    .matteSurface(palette, shape, elevation = 5.dp)
                     .clip(shape)
                     .clickable(
                         interactionSource = interactionSource,
@@ -429,7 +432,7 @@ private fun RegionRow(
 ) {
     val palette = LocalGlassPalette.current
     val liquid = palette.isLiquid
-    val shape = remember { SquircleShape(16.dp) }
+    val shape = remember { RoundedCornerShape(16.dp) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -439,12 +442,11 @@ private fun RegionRow(
                         .padding(horizontal = 4.dp, vertical = 2.dp)
                         .then(
                             if (selected) {
-                                Modifier.liquidGlass(
+                                Modifier.matteSurface(
                                     palette = palette,
-                                    material = GlassMaterial.Soft,
                                     shape = shape,
                                     selected = true,
-                                    elevation = 1.dp,
+                                    elevation = 3.dp,
                                 )
                             } else Modifier
                         )

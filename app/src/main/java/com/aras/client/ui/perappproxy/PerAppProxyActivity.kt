@@ -3,6 +3,7 @@ package com.aras.client.ui.perappproxy
 import android.os.Bundle
 import androidx.activity.viewModels
 import androidx.annotation.StringRes
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,12 +50,11 @@ import com.aras.client.ui.compose.AppDivider
 import com.aras.client.ui.compose.AppDropdownMenuItems
 import com.aras.client.ui.compose.GlassMaterial
 import com.aras.client.ui.compose.LocalGlassPalette
-import com.aras.client.ui.compose.SquircleShape
 import com.aras.client.ui.compose.liquidGlass
+import com.aras.client.ui.compose.matteSurface
 import com.aras.client.ui.compose.AppListItem
 import com.aras.client.ui.compose.AppTopBar
 import com.aras.client.ui.compose.ItemDivider
-import com.aras.client.ui.compose.colorFabActive
 import com.aras.client.ui.compose.NavigationBarsBottomPadding
 import com.aras.client.ui.compose.verticalScrollbar
 import com.aras.client.util.Utils
@@ -181,8 +181,8 @@ fun PerAppProxyScreen(
                             expanded = showMenu,
                             onDismissRequest = { showMenu = false },
                             containerColor = if (LocalGlassPalette.current.isLiquid) Color.Transparent else MaterialTheme.colorScheme.surface,
-                        shape = if (LocalGlassPalette.current.isLiquid) SquircleShape(16.dp) else androidx.compose.material3.MenuDefaults.shape,
-                        modifier = if (LocalGlassPalette.current.isLiquid) Modifier.liquidGlass(LocalGlassPalette.current, GlassMaterial.Dark, SquircleShape(16.dp), elevation = 12.dp) else Modifier
+                        shape = androidx.compose.material3.MenuDefaults.shape,
+                        modifier = if (LocalGlassPalette.current.isLiquid) Modifier.liquidGlass(LocalGlassPalette.current, GlassMaterial.Dark, androidx.compose.material3.MenuDefaults.shape, elevation = 12.dp) else Modifier
                         ) {
                             AppDropdownMenuItems(PerAppMenuAction.entries, { it.labelRes }) { action ->
                                 showMenu = false
@@ -211,7 +211,7 @@ fun PerAppProxyScreen(
                     .fillMaxWidth()
                     .then(
                         if (glassPalette.isLiquid) {
-                            Modifier.liquidGlass(glassPalette, GlassMaterial.Soft, SquircleShape(18.dp), elevation = 1.dp)
+                            Modifier.matteSurface(glassPalette, RoundedCornerShape(18.dp), elevation = 4.dp)
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                         } else Modifier
                     ),

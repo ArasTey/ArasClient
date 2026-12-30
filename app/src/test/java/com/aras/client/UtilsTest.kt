@@ -59,4 +59,21 @@ class UtilsTest {
         assertFalse(Utils.isIpInCidr("192.168.1.1", "invalid-cidr"))
     }
 
+    @Test
+    fun test_parseDnsServersTrimsAndFilters() {
+        assertEquals(
+            listOf("223.5.5.5", "https://1.1.1.1/dns-query", "2606:4700:4700::1111"),
+            Utils.parseDnsServers(" 223.5.5.5 , https://1.1.1.1/dns-query ,, 2606:4700:4700::1111 "),
+        )
+        // Leading/trailing whitespace must no longer make a valid server disappear
+        // and silently fall back to the app default.
+        assertEquals(listOf("1.1.1.1"), Utils.parseDnsServers(" 1.1.1.1 "))
+        // Entries the core cannot parse are still dropped, as before.
+        assertEquals(
+            listOf("9.9.9.9", "tcp://1.1.1.1:53"),
+            Utils.parseDnsServers("9.9.9.9,not a dns server,,tcp://1.1.1.1:53"),
+        )
+        assertEquals(emptyList<String>(), Utils.parseDnsServers("   ,  "))
+    }
+
 }

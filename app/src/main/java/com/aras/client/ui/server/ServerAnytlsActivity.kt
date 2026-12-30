@@ -10,6 +10,7 @@ import com.aras.client.dto.entities.ProfileItem
 import com.aras.client.enums.EConfigType
 import com.aras.client.extension.toast
 import com.aras.client.ui.compose.FormTextField
+import com.aras.client.ui.compose.FormSection
 
 class ServerAnytlsActivity : BaseServerActivity() {
 
@@ -32,8 +33,12 @@ class ServerAnytlsActivity : BaseServerActivity() {
             onSaveClick = { saveServer(uiState) }
         ) {
             CommonBasicFields(uiState)
-            AnytlsProtocolFields(uiState)
-            CommonDialModeField(uiState)
+            FormSection(title = stringResource(R.string.server_section_protocol)) {
+                AnytlsProtocolFields(uiState)
+            }
+            FormSection(title = stringResource(R.string.server_section_routing)) {
+                CommonDialModeField(uiState)
+            }
             CommonStreamSecurityFields(
                 state = uiState,
                 options = options,

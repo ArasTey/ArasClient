@@ -75,6 +75,24 @@ class Hysteria2FmtTest {
     }
 
     @Test
+    fun `insecure and pin parameters survive parsing and export`() {
+        val insecure = Hysteria2Fmt.parse("hysteria2://pw@example.com:443?insecure=1&sni=example.com#node")
+        assertEquals(true, insecure.insecure)
+        assertEquals("example.com", insecure.sni)
+        assertTrue(Hysteria2Fmt.toUri(insecure).contains("insecure=1"))
+
+        val pinned = Hysteria2Fmt.parse("hysteria2://pw@example.com:443?insecure=1&pinSHA256=abc#node")
+        assertEquals(true, pinned.insecure)
+        assertEquals("abc", pinned.pinnedCA256)
+        assertTrue(Hysteria2Fmt.toUri(pinned).contains("pinSHA256=abc"))
+
+        // Some panels spell the flag as a boolean instead of 1.
+        assertEquals(true, Hysteria2Fmt.parse("hysteria2://pw@example.com:443?insecure=true#node").insecure)
+        assertEquals(true, Hysteria2Fmt.parse("hysteria2://pw@example.com:443?allowInsecure=TRUE#node").insecure)
+        assertEquals(false, Hysteria2Fmt.parse("hysteria2://pw@example.com:443?insecure=0#node").insecure)
+    }
+
+    @Test
     fun `missing port defaults to 443 for both schemes`() {
         for (scheme in listOf("hysteria2", "hy2")) {
             val profile = Hysteria2Fmt.parse("$scheme://test@example.com/")

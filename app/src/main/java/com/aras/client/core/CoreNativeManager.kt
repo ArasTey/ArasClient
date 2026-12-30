@@ -97,7 +97,7 @@ object CoreNativeManager {
     fun measureOutboundDelay(
         config: String,
         testUrl: String,
-        timeoutMs: Long = AppConfig.PING_TIMEOUT_MS
+        timeoutMs: Long = AppConfig.STANDARD_DELAY_TIMEOUT_MS
     ): Long {
         val outcome = PingTimeout.call(timeoutMs) {
             ArasCore.measureOutboundDelay(config, testUrl)
@@ -149,7 +149,7 @@ object CoreNativeManager {
         config: String,
         testUrl: String,
         ipApiUrl: String,
-        timeoutMs: Long = AppConfig.PING_TIMEOUT_MS
+        timeoutMs: Long = AppConfig.STANDARD_PING_TIMEOUT_MS
     ): libv2ray.OutboundDelayResult? {
         val outcome = PingTimeout.call(timeoutMs) {
             try {

@@ -15,12 +15,11 @@ import com.aras.client.dto.entities.RulesetItem
 import com.aras.client.enums.BalancerStrategyType
 import com.aras.client.enums.CoreResolvedType
 import com.aras.client.enums.EConfigType
-import com.aras.client.extension.isNotNullEmpty
 import com.aras.client.fmt.CustomFmt
 import com.aras.client.handler.MmkvManager
 import com.aras.client.handler.SettingsManager
 import com.aras.client.R
-import com.aras.client.util.HttpUtil
+import com.aras.client.util.DnsBootstrap
 import com.aras.client.util.JsonUtil
 import com.aras.client.util.LogUtil
 import com.aras.client.util.PackageUidResolver
@@ -553,7 +552,6 @@ object CoreConfigManager {
                 is EchOutbound.Result.TagConflict -> context.getString(
                     R.string.toast_ech_outbound_tag_conflict, serialized.tag
                 )
-                else -> ""
             }
             LogUtil.e(AppConfig.TAG, message)
             return ConfigResult(false, configContext.guid, "", message)
@@ -917,17 +915,8 @@ object CoreConfigManager {
         hosts[AppConfig.DNS_SB_DOMAIN] = AppConfig.DNS_SB_ADDRESSES
         hosts[AppConfig.DNS_YANDEX_DOMAIN] = AppConfig.DNS_YANDEX_ADDRESSES
 
-        //User DNS hosts
-        val userHosts = MmkvManager.decodeSettingsString(AppConfig.PREF_DNS_HOSTS)
-        if (userHosts.isNotNullEmpty()) {
-            val userHostsMap = userHosts?.split(",")
-                ?.filter { it.isNotEmpty() }
-                ?.filter { it.contains(":") }
-                ?.associate { it.split(":").let { (k, v) -> k to v } }
-            if (userHostsMap != null) {
-                hosts.putAll(userHostsMap)
-            }
-        }
+        // User DNS hosts
+        hosts.putAll(parseUserDnsHosts(MmkvManager.decodeSettingsString(AppConfig.PREF_DNS_HOSTS)))
 
         // DNS dns
         xrayConfig.dns = XrayConfig.DnsBean(
@@ -1041,6 +1030,29 @@ object CoreConfigManager {
         }
     }
 
+    /**
+     * Parses the user's "domain:address,domain:address" DNS hosts setting.
+     *
+     * Only the first colon separates the domain from the address, so IPv6 values
+     * survive intact; surrounding whitespace is ignored and incomplete entries are
+     * dropped instead of producing empty keys or addresses.
+     */
+    internal fun parseUserDnsHosts(raw: String?): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        val hosts = LinkedHashMap<String, String>()
+        raw.split(",").forEach { entry ->
+            val trimmed = entry.trim()
+            val separator = trimmed.indexOf(':')
+            if (separator <= 0) return@forEach
+            val domain = trimmed.substring(0, separator).trim()
+            val address = trimmed.substring(separator + 1).trim()
+            if (domain.isNotEmpty() && address.isNotEmpty()) {
+                hosts[domain] = address
+            }
+        }
+        return hosts
+    }
+
     private fun buildDnsHostsFromRoutingRules(configContext: CoreConfigContext): MutableMap<String, Any> {
         val hosts = mutableMapOf<String, Any>()
 
@@ -1069,19 +1081,7 @@ object CoreConfigManager {
         hosts[AppConfig.DNS_SB_DOMAIN] = AppConfig.DNS_SB_ADDRESSES
         hosts[AppConfig.DNS_YANDEX_DOMAIN] = AppConfig.DNS_YANDEX_ADDRESSES
 
-        val userHosts = MmkvManager.decodeSettingsString(AppConfig.PREF_DNS_HOSTS)
-        if (userHosts.isNotNullEmpty()) {
-            val userHostsMap = userHosts?.split(",").orEmpty()
-                .filter { it.isNotBlank() && it.contains(":") }
-                .associate {
-                    // Use limit = 2 to split only at the first colon.
-                    // This ensures that IPv6 addresses (which contain multiple colons)
-                    // are preserved entirely in the second part.
-                    val parts = it.split(":", limit = 2)
-                    parts[0].trim() to parts[1].trim()
-                }
-            hosts.putAll(userHostsMap)
-        }
+        hosts.putAll(parseUserDnsHosts(MmkvManager.decodeSettingsString(AppConfig.PREF_DNS_HOSTS)))
 
         return hosts
     }
@@ -1263,7 +1263,7 @@ object CoreConfigManager {
 
         for (item in proxyOutboundList) {
             val domain = item.getServerAddress()
-            if (domain.isNullOrEmpty()) {
+            if (domain.isNullOrEmpty() || Utils.isPureIpAddress(domain)) {
                 continue
             }
 
@@ -1276,9 +1276,21 @@ object CoreConfigManager {
                 continue
             }
 
-            val resolvedIps = HttpUtil.resolveHostToIP(domain, preferIpv6)
-            if (resolvedIps.isNullOrEmpty()) {
+            val resolved = DnsBootstrap.resolveHost(domain, preferIpv6)
+            val resolvedIps = resolved.ips
+            if (resolvedIps.isEmpty()) {
+                LogUtil.w(
+                    AppConfig.TAG,
+                    "Bootstrap resolution failed for proxy host $domain (${resolved.source}: ${resolved.detail})"
+                )
                 continue
+            }
+            val logLine = "Resolved proxy host $domain via ${resolved.source}" +
+                (resolved.provider?.let { " provider=$it" } ?: "") + ": ${resolvedIps.joinToString()}"
+            if (resolved.source == DnsBootstrap.Source.SYSTEM) {
+                LogUtil.w(AppConfig.TAG, logLine)
+            } else {
+                LogUtil.i(AppConfig.TAG, logLine)
             }
 
             item.ensureSockopt().domainStrategy = "UseIP"
@@ -1402,18 +1414,12 @@ object CoreConfigManager {
             return
         }
 
-        // Replace specific geoip rules with ext versions
-        rule.ip?.let { ipList ->
-            val updatedIpList = ArrayList<String>()
-            ipList.forEach { ip ->
-                when (ip) {
-                    AppConfig.GEOIP_CN -> updatedIpList.add("ext:${AppConfig.GEOIP_ONLY_CN_PRIVATE_DAT}:cn")
-                    AppConfig.GEOIP_PRIVATE -> updatedIpList.add("ext:${AppConfig.GEOIP_ONLY_CN_PRIVATE_DAT}:private")
-                    else -> updatedIpList.add(ip)
-                }
-            }
-            rule.ip = updatedIpList
-        }
+        // Replace specific geoip rules with the compact ext file only when it is
+        // installed and carries the code; otherwise keep the plain geoip: entry.
+        rule.ip = GeoDataCodes.rewriteGeoipToExt(
+            rule.ip,
+            GeoDataCodes.available(context, AppConfig.GEOIP_ONLY_CN_PRIVATE_DAT)
+        )
 
         val outboundTag = rule.outboundTag
 

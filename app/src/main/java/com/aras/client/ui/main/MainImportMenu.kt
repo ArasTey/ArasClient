@@ -10,7 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -32,7 +31,6 @@ import com.aras.client.ui.compose.LocalGlassPalette
 import com.aras.client.ui.compose.LocalTvMode
 import com.aras.client.ui.compose.rememberIsTelevision
 import com.aras.client.ui.compose.GlassMaterial
-import com.aras.client.ui.compose.SquircleShape
 import com.aras.client.ui.compose.appGlassPanel
 
 private enum class ImportMenuAction(
@@ -82,6 +80,7 @@ enum class MainMoreMenuAction(@StringRes val labelRes: Int) {
     ExportSubTxt(R.string.title_export_sub_txt),
     LocateSelected(R.string.title_locate_selected_config),
     SortByTestResults(R.string.title_sort_by_test_results),
+    TestRealAll(R.string.title_real_ping_all_server),
     TestAll(R.string.title_ping_all_server)
 }
 
@@ -116,49 +115,50 @@ internal fun serverMenuActions(
 
 @Composable
 fun ImportMenuContent(onAction: (MainAction) -> Unit) {
-    var showProtocolMenu by remember { mutableStateOf(false) }
-    val palette = LocalGlassPalette.current
-
     ImportMenuAction.entries.forEachIndexed { index, item ->
         GlassMenuRow(
             iconRes = item.iconRes,
             label = stringResource(item.labelRes),
             showsSubmenu = item == ImportMenuAction.Manual,
-            onClick = {
-                if (item == ImportMenuAction.Manual) showProtocolMenu = true
-                else onAction(item.action)
-            }
+            onClick = { onAction(item.action) }
         )
         if (index == 3 || item == ImportMenuAction.Manual) GlassMenuDivider()
     }
+}
 
-    if (showProtocolMenu) {
-        // Second-stage menu: pick a protocol to create manually. Same glass panel
-        // as every other menu in the app rather than a Material list dialog.
-        Dialog(onDismissRequest = { showProtocolMenu = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .appGlassPanel(
-                        palette = palette,
-                        shape = if (palette.isLiquid) SquircleShape(24.dp) else RoundedCornerShape(24.dp),
-                        material = GlassMaterial.Dark,
-                        elevation = 18.dp,
-                        fill = if (palette.isDark) Color(0xF7161D24) else Color(0xF8FFFFFF),
-                        borderColor = if (palette.isDark) Color(0x52FFFFFF) else Color(0xE6FFFFFF)
-                    )
-                    .padding(horizontal = 6.dp, vertical = 8.dp)
-            ) {
-                ImportManualProtocolMenuAction.entries.forEach { item ->
-                    GlassMenuRow(
-                        iconRes = null,
-                        label = item.label,
-                        onClick = {
-                            showProtocolMenu = false
-                            onAction(item.action)
-                        }
-                    )
-                }
+/**
+ * Second-stage menu: pick a protocol to create manually. Same glass panel as
+ * every other menu in the app rather than a Material list dialog.
+ */
+@Composable
+fun ManualProtocolMenuDialog(
+    onDismiss: () -> Unit,
+    onAction: (MainAction) -> Unit,
+) {
+    val palette = LocalGlassPalette.current
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .appGlassPanel(
+                    palette = palette,
+                    shape = RoundedCornerShape(24.dp),
+                    material = GlassMaterial.Dark,
+                    elevation = 18.dp,
+                    fill = if (palette.isDark) Color(0xF7161D24) else Color(0xF8FFFFFF),
+                    borderColor = if (palette.isDark) Color(0x52FFFFFF) else Color(0xE6FFFFFF)
+                )
+                .padding(horizontal = 6.dp, vertical = 8.dp)
+        ) {
+            ImportManualProtocolMenuAction.entries.forEach { item ->
+                GlassMenuRow(
+                    iconRes = null,
+                    label = item.label,
+                    onClick = {
+                        onDismiss()
+                        onAction(item.action)
+                    }
+                )
             }
         }
     }
@@ -197,6 +197,7 @@ private fun MainMoreMenuAction.iconRes(): Int = when (this) {
     MainMoreMenuAction.ExportSubTxt -> R.drawable.ic_description_24dp
     MainMoreMenuAction.LocateSelected -> R.drawable.ic_search_24dp
     MainMoreMenuAction.SortByTestResults -> R.drawable.ic_outline_filter_alt_24
+    MainMoreMenuAction.TestRealAll -> R.drawable.ic_speedtest_24dp
     MainMoreMenuAction.TestAll -> R.drawable.ic_speedtest_24dp
 }
 
@@ -248,7 +249,7 @@ fun ShareMethodDialog(
                 .fillMaxWidth()
                 .appGlassPanel(
                     palette = palette,
-                    shape = if (palette.isLiquid) SquircleShape(24.dp) else RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(24.dp),
                     material = GlassMaterial.Dark,
                     elevation = 18.dp,
                     fill = if (palette.isDark) Color(0xF7161D24) else Color(0xF8FFFFFF),

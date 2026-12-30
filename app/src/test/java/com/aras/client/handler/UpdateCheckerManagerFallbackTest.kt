@@ -75,4 +75,17 @@ class UpdateCheckerManagerFallbackTest {
         assertTrue(UpdateCheckerManager.compareVersions("1.8.7", "1.8.76") < 0)
         assertTrue(UpdateCheckerManager.compareVersions("1.8.90", "1.8.90-P1") < 0)
     }
+
+    @Test
+    fun versionComparisonHandlesNumberSegmentsLargerThanInt() {
+        assertTrue(
+            UpdateCheckerManager.compareVersions("1.9.7-build202612281234567890", "1.9.7") > 0
+        )
+        assertTrue(
+            UpdateCheckerManager.compareVersions("2.0.0", "1.9.7-build202612281234567890") > 0
+        )
+        assertTrue(
+            UpdateCheckerManager.compareVersions("1.9.7-build202612281234567890", "1.9.7-build202612281234567890") == 0
+        )
+    }
 }

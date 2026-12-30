@@ -12,6 +12,7 @@ import com.aras.client.enums.NetworkType
 import com.aras.client.extension.isNotNullEmpty
 import com.aras.client.extension.nullIfBlank
 import com.aras.client.handler.MmkvManager
+import com.aras.client.util.DnsBootstrap
 import com.aras.client.util.HttpUtil
 import com.aras.client.util.JsonUtil
 import com.aras.client.util.LogUtil
@@ -112,8 +113,10 @@ object CoreOutboundBuilder {
 
             if (muxEnabled) {
                 outbound.mux?.enabled = true
-                outbound.mux?.concurrency = MmkvManager.decodeSettingsString(AppConfig.PREF_MUX_CONCURRENCY, "8").orEmpty().toInt()
-                outbound.mux?.xudpConcurrency = MmkvManager.decodeSettingsString(AppConfig.PREF_MUX_XUDP_CONCURRENCY, "16").orEmpty().toInt()
+                outbound.mux?.concurrency = MmkvManager.decodeSettingsString(AppConfig.PREF_MUX_CONCURRENCY, "8")
+                    ?.trim()?.toIntOrNull() ?: 8
+                outbound.mux?.xudpConcurrency = MmkvManager.decodeSettingsString(AppConfig.PREF_MUX_XUDP_CONCURRENCY, "16")
+                    ?.trim()?.toIntOrNull() ?: 16
                 outbound.mux?.xudpProxyUDP443 = MmkvManager.decodeSettingsString(AppConfig.PREF_MUX_XUDP_QUIC, "reject")
                 if (protocol.equals(EConfigType.VLESS.name, true) && outbound.settings?.flow?.isNotEmpty() == true) {
                     outbound.mux?.concurrency = -1
@@ -215,7 +218,9 @@ object CoreOutboundBuilder {
             settings.address = getServerAddress(profileItem)
             settings.port = serverPortOrNull(profileItem) ?: return null
             settings.id = profileItem.password.orEmpty()
-            settings.encryption = profileItem.method
+            // VLESS requires an explicit encryption value; older manually saved profiles
+            // and the manual editor's blank field must not make the core reject the config.
+            settings.encryption = profileItem.method?.trim()?.takeIf { it.isNotEmpty() } ?: "none"
             settings.flow = profileItem.flow
             settings.level = AppConfig.DEFAULT_LEVEL
         }
@@ -623,6 +628,9 @@ object CoreOutboundBuilder {
         val outboundBean = createInitOutbound(EConfigType.HYSTERIA2) ?: return null
         profileItem.network = NetworkType.HYSTERIA.type
         profileItem.alpn = "h3"
+        // Hysteria2 always runs over TLS. Profiles restored from older storage or a
+        // link with security=none still need the TLS block the core requires.
+        profileItem.security = AppConfig.TLS
 
         outboundBean.settings?.let { server ->
             server.address = getServerAddress(profileItem)
@@ -1077,9 +1085,21 @@ object CoreOutboundBuilder {
             return domain
         }
         //Resolve and replace domain
-        val resolvedIps = HttpUtil.resolveHostToIP(domain, MmkvManager.decodeSettingsBool(AppConfig.PREF_PREFER_IPV6))
-        if (resolvedIps.isNullOrEmpty()) {
+        val resolved = DnsBootstrap.resolveHost(domain, MmkvManager.decodeSettingsBool(AppConfig.PREF_PREFER_IPV6))
+        val resolvedIps = resolved.ips
+        if (resolvedIps.isEmpty()) {
+            LogUtil.w(
+                AppConfig.TAG,
+                "Bootstrap resolution failed for proxy host $domain (${resolved.source}: ${resolved.detail})"
+            )
             return domain
+        }
+        val logLine = "Resolved proxy host $domain via ${resolved.source}" +
+            (resolved.provider?.let { " provider=$it" } ?: "") + ": ${resolvedIps.joinToString()}"
+        if (resolved.source == DnsBootstrap.Source.SYSTEM) {
+            LogUtil.w(AppConfig.TAG, logLine)
+        } else {
+            LogUtil.i(AppConfig.TAG, logLine)
         }
         return resolvedIps.first()
     }

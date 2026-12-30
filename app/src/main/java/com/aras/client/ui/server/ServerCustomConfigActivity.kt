@@ -2,7 +2,10 @@ package com.aras.client.ui.server
 
 import android.os.Bundle
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -50,6 +54,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -68,11 +73,9 @@ import com.aras.client.ui.base.BaseComponentActivity
 import com.aras.client.ui.compose.AppTopBar
 import com.aras.client.ui.compose.DeleteConfirmDialog
 import com.aras.client.ui.compose.FormTextField
-import com.aras.client.ui.compose.GlassMaterial
 import com.aras.client.ui.compose.LocalGlassPalette
 import com.aras.client.ui.compose.NavigationBarsSpacer
-import com.aras.client.ui.compose.SquircleShape
-import com.aras.client.ui.compose.liquidGlass
+import com.aras.client.ui.compose.matteSurface
 import com.aras.client.ui.compose.horizontalScrollbar
 import com.aras.client.ui.compose.verticalScrollbar
 import com.aras.client.util.LogUtil
@@ -144,10 +147,10 @@ class ServerCustomConfigActivity : BaseComponentActivity() {
                 ?: ProfileItem.create(EConfigType.CUSTOM)
 
         config.remarks =
-            remarks.ifEmpty { parsedProfile?.remarks.orEmpty() }
+            remarks.ifEmpty { parsedProfile.remarks.orEmpty() }
 
-        config.server = parsedProfile?.server
-        config.serverPort = parsedProfile?.serverPort
+        config.server = parsedProfile.server
+        config.serverPort = parsedProfile.serverPort
         config.description =
             AngConfigManager.generateDescription(config)
 
@@ -222,7 +225,7 @@ fun ServerCustomConfigScreen(
     val density = LocalDensity.current
     val palette = LocalGlassPalette.current
     val liquid = palette.isLiquid
-    val editorShape = remember { SquircleShape(22.dp) }
+    val editorShape = remember { RoundedCornerShape(22.dp) }
 
     var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
     var hasInitializedCursor by rememberSaveable { mutableStateOf(false) }
@@ -362,26 +365,57 @@ fun ServerCustomConfigScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(
-                        horizontal = if (liquid) 12.dp else 0.dp,
-                        vertical = if (liquid) 4.dp else 0.dp,
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .then(
+                        if (liquid) {
+                            Modifier.matteSurface(
+                                palette = palette,
+                                shape = editorShape,
+                                elevation = 4.dp,
+                            )
+                        } else {
+                            Modifier
+                                .clip(editorShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, editorShape)
+                        }
                     )
             ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .height(14.dp)
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(if (liquid) palette.accent else MaterialTheme.colorScheme.primary)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "JSON",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 0.8.sp,
+                            ),
+                            color = if (liquid) palette.faint else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            text = stringResource(R.string.custom_editor_lines, lineCount),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (liquid) palette.faint else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Box(modifier = Modifier.fillMaxSize()) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .then(
-                            if (liquid) {
-                                Modifier
-                                    .liquidGlass(
-                                        palette = palette,
-                                        material = GlassMaterial.Regular,
-                                        shape = editorShape,
-                                        elevation = 3.dp,
-                                    )
-                                    .padding(top = 10.dp, bottom = 10.dp, start = 4.dp)
-                            } else Modifier
-                        )
+                        .padding(top = 6.dp, bottom = 8.dp, start = 4.dp)
                         .verticalScroll(verticalScroll)
                 ) {
                     val lineNumberColor =
@@ -508,6 +542,8 @@ fun ServerCustomConfigScreen(
                         )
                         .horizontalScrollbar(scrollState = horizontalScroll)
                 )
+                    }
+                }
             }
             NavigationBarsSpacer()
         }

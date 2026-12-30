@@ -108,4 +108,44 @@ class GeoDataCodesTest {
 
         assertEquals(listOf("ext:geoip-only-cn-private.dat:cn", "1.1.1.1"), kept)
     }
+
+    @Test
+    fun `cn and private rules move to the ext file when it carries them`() {
+        val rewritten = GeoDataCodes.rewriteGeoipToExt(
+            listOf("geoip:cn", "geoip:private", "geoip:ir", "1.1.1.1"),
+            setOf("cn", "private"),
+        )
+
+        assertEquals(
+            listOf(
+                "ext:geoip-only-cn-private.dat:cn",
+                "ext:geoip-only-cn-private.dat:private",
+                "geoip:ir",
+                "1.1.1.1",
+            ),
+            rewritten,
+        )
+    }
+
+    @Test
+    fun `missing ext file or code leaves plain geoip rules alone`() {
+        val entries = listOf("geoip:cn", "geoip:private")
+
+        assertEquals(entries, GeoDataCodes.rewriteGeoipToExt(entries, null))
+        assertEquals(entries, GeoDataCodes.rewriteGeoipToExt(entries, emptySet()))
+        assertEquals(
+            listOf("ext:geoip-only-cn-private.dat:cn", "geoip:private"),
+            GeoDataCodes.rewriteGeoipToExt(entries, setOf("cn")),
+        )
+        assertEquals(
+            listOf("ext:geoip-only-cn-private.dat:private", "geoip:cn"),
+            GeoDataCodes.rewriteGeoipToExt(listOf("geoip:private", "geoip:cn"), setOf("private")),
+        )
+    }
+
+    @Test
+    fun `rewrite leaves null and empty ip lists untouched`() {
+        assertNull(GeoDataCodes.rewriteGeoipToExt(null, setOf("cn")))
+        assertEquals(emptyList<String>(), GeoDataCodes.rewriteGeoipToExt(emptyList(), setOf("cn")))
+    }
 }

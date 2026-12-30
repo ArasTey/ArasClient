@@ -1,5 +1,11 @@
 package com.aras.client.ui.server
 
+import android.app.Activity
+import android.content.Context
+import android.net.VpnService
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,7 +21,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -37,14 +46,12 @@ import com.aras.client.core.aether.AetherScanner
 import com.aras.client.core.aether.AetherSniMode
 import com.aras.client.core.aether.AetherSniTester
 import com.aras.client.core.aether.AetherIdentityManager
-import com.aras.client.core.aether.AetherIdentityStatus
 import com.aras.client.core.aether.MasqueSniManager
 import com.aras.client.core.aether.SniFamilyResult
 import com.aras.client.core.aether.SniTestResult
 import com.aras.client.enums.AetherAccessMethod
 import com.aras.client.enums.AetherIpVersion
 import com.aras.client.enums.AetherOpener
-import com.aras.client.enums.AetherPerf
 import com.aras.client.enums.AetherProtocol
 import com.aras.client.enums.AetherPsiphon
 import com.aras.client.enums.AetherPsiphonCdnSet
@@ -52,6 +59,8 @@ import com.aras.client.enums.AetherTor
 import com.aras.client.enums.AetherTransport
 import com.aras.client.fmt.AetherFmt
 import com.aras.client.util.LogUtil
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -63,6 +72,7 @@ import com.aras.client.R
 import com.aras.client.dto.AetherEndpoint
 import com.aras.client.dto.entities.ProfileItem
 import com.aras.client.extension.nullIfBlank
+import com.aras.client.extension.toast
 import com.aras.client.extension.toastError
 import com.aras.client.extension.toastSuccess
 import com.aras.client.enums.EConfigType
@@ -78,17 +88,110 @@ import com.aras.client.ui.compose.FormDropdownField
 import com.aras.client.ui.compose.FormLogPanel
 import com.aras.client.ui.compose.FormNoteText
 import com.aras.client.ui.compose.FormNoteTone
+import com.aras.client.ui.compose.FormSection
 import com.aras.client.ui.compose.FormSectionHeader
 import com.aras.client.ui.compose.FormTextField
 import com.aras.client.ui.compose.FormToggleField
-import com.aras.client.ui.compose.GlassMaterial
 import com.aras.client.ui.compose.LocalGlassPalette
-import com.aras.client.ui.compose.SquircleShape
 import com.aras.client.ui.compose.appDialogContainerColor
 import com.aras.client.ui.compose.appDialogModifier
 import com.aras.client.ui.compose.appDialogShape
-import com.aras.client.ui.compose.liquidGlass
+import com.aras.client.ui.compose.matteSurface
 import java.util.Locale
+
+/**
+ * The WARP key work of the Aether editor: what identity the protocol holds, and the
+ * one-shot jobs (register, scan) that change it.
+ *
+ * Hoisted out of the identity card so the screen itself can start a quiet
+ * registration on entry and wait for it when the user asks to create a profile
+ * without a key. Every job runs on the IO dispatcher and publishes its busy state,
+ * fresh identity and (for manual jobs) log lines back to the UI thread.
+ */
+@Stable
+private class AetherKeyController(
+    private val context: Context,
+    initialProtocol: AetherProtocol,
+) {
+    var protocol by mutableStateOf(initialProtocol)
+        private set
+    var identity by mutableStateOf(AetherIdentityManager.status(context, initialProtocol))
+        private set
+    var busy by mutableStateOf<String?>(null)
+        private set
+    val log = mutableStateListOf<String>()
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    val hasKey: Boolean get() = identity.primary != null
+
+    /** Switches which protocol's identity is reported; a running job keeps its own label. */
+    fun onProtocol(next: AetherProtocol) {
+        if (next == protocol) return
+        protocol = next
+        identity = AetherIdentityManager.status(context, next)
+        if (busy == null) log.clear()
+    }
+
+    fun refresh() {
+        identity = AetherIdentityManager.status(context, protocol)
+    }
+
+    /**
+     * Runs a one-shot core job. Returns false when another job already holds the
+     * core, in which case nothing is started and no callback fires.
+     *
+     * @param silent when true nothing is written to the on-screen log (the automatic
+     *   key fetch fails without disturbing the screen)
+     * @param block the job; returns true when it reached its goal
+     */
+    fun runOneShot(
+        scope: CoroutineScope,
+        label: String,
+        silent: Boolean,
+        block: ((String) -> Unit) -> Boolean,
+        onDone: ((Boolean) -> Unit)? = null,
+    ): Boolean {
+        if (busy != null) return false
+        busy = label
+        if (!silent) log.clear()
+        scope.launch(Dispatchers.IO) {
+            var ok = false
+            try {
+                ok = block { line ->
+                    LogUtil.d(AppConfig.TAG, "AetherCore: $label | $line")
+                    if (!silent) main.post { log.add(line) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                LogUtil.e(AppConfig.TAG, "AetherCore: $label failed", e)
+                if (!silent) main.post { log.add(e.message ?: e.javaClass.simpleName) }
+            }
+            withContext(Dispatchers.Main) {
+                identity = AetherIdentityManager.status(context, protocol)
+                busy = null
+                onDone?.invoke(ok)
+            }
+        }
+        return true
+    }
+
+    /** Registers a new WARP key for the given profile; see [AetherIdentityManager.renew]. */
+    fun renew(
+        scope: CoroutineScope,
+        label: String,
+        silent: Boolean,
+        profile: () -> ProfileItem,
+        onDone: ((Boolean) -> Unit)? = null,
+    ): Boolean {
+        // Snapshot the profile on the caller's (main) thread before the job
+        // reads editor state from the IO thread.
+        val target = profile()
+        return runOneShot(scope, label, silent, { onLine ->
+            AetherIdentityManager.renew(context, target, onLine) != null
+        }, onDone)
+    }
+}
 
 /**
  * Editor for an Aether profile.
@@ -106,6 +209,7 @@ class ServerAetherActivity : BaseServerActivity() {
 
     @Composable
     override fun ScreenContent() {
+        val context = LocalContext.current
         val scope = rememberCoroutineScope()
         val uiState = rememberSaveable(saver = ServerUiState.Saver) {
             ServerUiState.from(initialConfig = initialConfig)
@@ -113,18 +217,111 @@ class ServerAetherActivity : BaseServerActivity() {
             configType = EConfigType.AETHER
         }
 
+        val protocol = AetherProtocol.fromString(uiState.aetherProtocol)
+        val carrierOnly = AetherPsiphon.fromString(uiState.aetherPsiphon) == AetherPsiphon.ONLY ||
+            AetherTor.fromString(uiState.aetherTor) == AetherTor.ONLY
+        val hasCommand = uiState.aetherCommand.isNotBlank()
+        val needsKey = !carrierOnly && !hasCommand
+        val keyLabel = stringResource(R.string.server_lab_aether_new_key)
+
+        val keys = remember { AetherKeyController(context.applicationContext, protocol) }
+        var askForKey by remember { mutableStateOf(false) }
+        var waitingForKey by remember { mutableStateOf(false) }
+        var accessGranted by remember { mutableStateOf(false) }
+        var pendingConsent by remember { mutableStateOf(false) }
+        // One quiet attempt per protocol per visit, never repeated on every keystroke.
+        var autoTried by rememberSaveable(protocol) { mutableStateOf(false) }
+
+        LaunchedEffect(protocol) { keys.onProtocol(protocol) }
+
+        val vpnAccess = rememberLauncherForActivityResult(
+            ActivityResultContracts.StartActivityForResult()
+        ) { result ->
+            if (result.resultCode == Activity.RESULT_OK) accessGranted = true
+        }
+
+        // Entering Aether without a key: once the app holds VPN access, register one
+        // in the background on its own. A refused access prompt or a failed
+        // registration leaves the screen untouched (no dialog, no error toast); the
+        // identity card's own control stays there for a manual retry.
+        LaunchedEffect(protocol, needsKey) {
+            keys.onProtocol(protocol)
+            if (!needsKey || isRunning || autoTried) return@LaunchedEffect
+            autoTried = true
+            keys.refresh()
+            if (keys.hasKey) return@LaunchedEffect
+            if (VpnService.prepare(context) == null) {
+                accessGranted = true
+            } else {
+                pendingConsent = true
+            }
+        }
+        LaunchedEffect(pendingConsent) {
+            if (!pendingConsent) return@LaunchedEffect
+            pendingConsent = false
+            val consent = VpnService.prepare(context)
+            if (consent == null) {
+                accessGranted = true
+            } else {
+                runCatching { vpnAccess.launch(consent) }.onFailure {
+                    LogUtil.w(AppConfig.TAG, "AetherCore: VPN access prompt failed", it)
+                }
+            }
+        }
+        LaunchedEffect(accessGranted) {
+            if (!accessGranted) return@LaunchedEffect
+            accessGranted = false
+            keys.refresh()
+            if (needsKey && !keys.hasKey && keys.busy == null && !isRunning) {
+                keys.renew(
+                    scope = scope,
+                    label = keyLabel,
+                    silent = true,
+                    profile = { uiState.toProfileItem(initialConfig) },
+                )
+            }
+        }
+
+        fun requestSave() {
+            keys.refresh()
+            if (needsKey && !keys.hasKey && !isRunning) {
+                askForKey = true
+            } else {
+                saveServer(uiState)
+            }
+        }
+
+        // A save approved through the key prompt waits for the key job to finish,
+        // whether Approve started it or a quiet automatic fetch already held the core.
+        LaunchedEffect(waitingForKey, keys.busy) {
+            if (waitingForKey && keys.busy == null) {
+                waitingForKey = false
+                saveServer(uiState)
+            }
+        }
+
+        // The quiet automatic fetch can finish while the prompt is still open: the
+        // key the prompt was asking about now exists, so it closes and the profile
+        // saves as if the key had been there from the start.
+        LaunchedEffect(askForKey, keys.hasKey) {
+            if (askForKey && keys.hasKey) {
+                askForKey = false
+                saveServer(uiState)
+            }
+        }
+
         ServerEditorScaffold(
             title = serverConfigType.toString(),
-            onSaveClick = { saveServer(uiState) }
+            onSaveClick = { requestSave() }
         ) {
             CommonBasicFields(uiState)
 
-            val protocol = AetherProtocol.fromString(uiState.aetherProtocol)
             val masqueCarrier = protocol.usesMasqueCarrier(uiState.aetherGoolClassic)
             val twoHops = protocol.twoHops
             val overHttp3 = masqueCarrier &&
                 AetherTransport.fromString(uiState.aetherTransport) == AetherTransport.HTTP3
 
+            FormSection(title = stringResource(R.string.aether_section_tunnel)) {
             // Exit node: the one profile the aether core dials out through,
             // or the direct exit. The list is the remarks of every profile
             // that has an outbound; a stale or ambiguous name still saves (a
@@ -383,17 +580,91 @@ class ServerAetherActivity : BaseServerActivity() {
                 uiState.aetherCommand,
                 { uiState.aetherCommand = it },
             )
+            }
 
             AetherCarriersSection(uiState, scope)
 
             AetherAdvancedSection(uiState)
 
-            AetherIdentitySection(uiState, scope)
+            AetherIdentitySection(uiState, keys, scope)
+        }
+
+        if (askForKey || waitingForKey) {
+            AlertDialog(
+                onDismissRequest = { if (!waitingForKey) askForKey = false },
+                modifier = appDialogModifier(),
+                shape = appDialogShape(),
+                containerColor = appDialogContainerColor(),
+                title = {
+                    Text(
+                        stringResource(
+                            if (waitingForKey) R.string.aether_key_prompt_working_title
+                            else R.string.aether_key_prompt_title
+                        )
+                    )
+                },
+                text = {
+                    if (waitingForKey) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Text(stringResource(R.string.aether_key_prompt_working_message))
+                        }
+                    } else {
+                        Text(stringResource(R.string.aether_key_prompt_message))
+                    }
+                },
+                confirmButton = {
+                    if (!waitingForKey) {
+                        TextButton(onClick = {
+                            askForKey = false
+                            waitingForKey = true
+                            // Approve: register the key first, then create the
+                            // profile; the effect above saves once the job ends. A
+                            // registration that does not finish still leads to the
+                            // profile being created, so the dialog never traps it.
+                            keys.renew(
+                                scope = scope,
+                                label = keyLabel,
+                                silent = true,
+                                profile = { uiState.toProfileItem(initialConfig) },
+                            )
+                        }) {
+                            Text(stringResource(R.string.aether_key_prompt_approve))
+                        }
+                    }
+                },
+                dismissButton = {
+                    if (!waitingForKey) {
+                        TextButton(onClick = {
+                            askForKey = false
+                            saveServer(uiState)
+                        }) {
+                            Text(stringResource(R.string.aether_key_prompt_reject))
+                        }
+                    }
+                },
+            )
         }
     }
 
     /** The tunnel path names an Aether profile that the user left nameless. */
     override val remarksRequired: Boolean get() = false
+
+    /**
+     * Aether may be saved before a gateway is named: with no address the core scans
+     * for an exit when the profile runs. A gateway that is named, or either hop of
+     * a two-hop tunnel, is checked by [validateProtocolConfig] through
+     * [AetherFmt.normalize] so a value the core cannot dial is refused rather than
+     * silently dropped at connect time.
+     */
+    override fun validateBasicConfig(state: ServerUiState): Boolean {
+        if (state.address.isNotBlank() && state.port.toIntOrNull()?.let { it in 1..65535 } != true) {
+            toast(R.string.server_lab_port)
+            return false
+        }
+        return true
+    }
 
     override fun nameProfile(state: ServerUiState, config: ProfileItem) {
         if (config.remarks.isBlank()) {
@@ -528,6 +799,7 @@ class ServerAetherActivity : BaseServerActivity() {
             }
         }
 
+        FormSection(title = stringResource(R.string.server_lab_aether_psiphon)) {
         FormDropdownField(
             label = stringResource(R.string.server_lab_aether_psiphon),
             value = state.aetherPsiphon,
@@ -598,6 +870,7 @@ class ServerAetherActivity : BaseServerActivity() {
                 text = stringResource(R.string.aether_hint_clear_psiphon),
             )
         }
+        }
 
         // aether 2.3 on the MASQUE carrier (and aether 2.5's gool, whose outer hop is
         // one): the name the handshakes put in their ClientHello, and Encrypted Client
@@ -623,6 +896,7 @@ class ServerAetherActivity : BaseServerActivity() {
             }
         }
 
+        FormSection(title = stringResource(R.string.server_lab_aether_tor)) {
         FormDropdownField(
             label = stringResource(R.string.server_lab_aether_tor),
             value = state.aetherTor,
@@ -662,6 +936,7 @@ class ServerAetherActivity : BaseServerActivity() {
                 )
             }
         }
+        }
     }
 
     /**
@@ -678,6 +953,7 @@ class ServerAetherActivity : BaseServerActivity() {
             title = stringResource(R.string.aether_psiphon_cdn_sets),
             expanded = expanded,
             onExpandedChange = { expanded = it },
+            embedded = true,
         )
         FormNoteText(
             text = if (chosen.isEmpty()) {
@@ -771,6 +1047,7 @@ class ServerAetherActivity : BaseServerActivity() {
                     title = stringResource(R.string.aether_section_advanced),
                     expanded = expanded,
                     onExpandedChange = { expanded = it },
+                    embedded = true,
                 )
                 if (expanded) {
                 Column(
@@ -1506,14 +1783,16 @@ class ServerAetherActivity : BaseServerActivity() {
      * place.
      */
     @Composable
-    private fun AetherIdentitySection(state: ServerUiState, scope: kotlinx.coroutines.CoroutineScope) {
+    private fun AetherIdentitySection(
+        state: ServerUiState,
+        keys: AetherKeyController,
+        scope: CoroutineScope,
+    ) {
         val context = LocalContext.current
         val protocol = AetherProtocol.fromString(state.aetherProtocol)
-        var identity by remember(protocol) {
-            mutableStateOf(AetherIdentityManager.status(context, protocol))
-        }
-        var busy by remember { mutableStateOf<String?>(null) }
-        val log = remember { mutableStateListOf<String>() }
+        val identity = keys.identity
+        val busy = keys.busy
+        val log = keys.log
 
         val keyLabel = stringResource(R.string.server_lab_aether_new_key)
         val scanLabel = stringResource(R.string.server_lab_aether_scan)
@@ -1529,7 +1808,9 @@ class ServerAetherActivity : BaseServerActivity() {
         // is on disk, and a key that is already there is never asked for twice.
         val key = identity.primary
         val hasKey = key != null
-        var expanded by rememberSaveable { mutableStateOf(false) }
+        // Open while there is no key, so a profile waiting on registration shows
+        // its status and the manual controls without an extra tap.
+        var expanded by rememberSaveable { mutableStateOf(!hasKey) }
         val palette = LocalGlassPalette.current
         val liquid = palette.isLiquid
         val contentStart = if (liquid) 0.dp else 16.dp
@@ -1538,20 +1819,8 @@ class ServerAetherActivity : BaseServerActivity() {
             vertical = 0.dp,
         )
 
-        fun runOneShot(label: String, block: ((String) -> Unit) -> Unit) {
-            if (busy != null) return
-            busy = label
-            log.clear()
-            scope.launch(Dispatchers.IO) {
-                try {
-                    block { line -> runOnUiThread { log.add(line) } }
-                } catch (e: Exception) {
-                    LogUtil.e(AppConfig.TAG, "AetherCore: $label failed", e)
-                    runOnUiThread { log.add(e.message ?: e.javaClass.simpleName) }
-                }
-                identity = AetherIdentityManager.status(context, protocol)
-                busy = null
-            }
+        fun runOneShot(label: String, block: ((String) -> Unit) -> Boolean) {
+            keys.runOneShot(scope, label, silent = false, block = block)
         }
 
         FormCard(
@@ -1564,6 +1833,7 @@ class ServerAetherActivity : BaseServerActivity() {
                     title = stringResource(R.string.server_lab_aether_identity),
                     expanded = expanded,
                     onExpandedChange = { expanded = it },
+                    embedded = true,
                 )
                 if (expanded) {
                 Column(modifier = Modifier.padding(start = contentStart, end = contentStart)) {
@@ -1686,15 +1956,12 @@ class ServerAetherActivity : BaseServerActivity() {
                 FormActionButton(
                     label = if (busy == keyLabel) workingLabel else keyLabel,
                     onClick = {
-                        runOneShot(keyLabel) { onLine ->
-                            AetherIdentityManager.renew(
-                                context,
-                                state.toProfileItem(initialConfig),
-                            ) { line ->
-                                LogUtil.d(AppConfig.TAG, "aether key | $line")
-                                onLine(line)
-                            }
-                        }
+                        keys.renew(
+                            scope = scope,
+                            label = keyLabel,
+                            silent = false,
+                            profile = { state.toProfileItem(initialConfig) },
+                        )
                     },
                     enabled = busy == null,
                     loading = busy == keyLabel,
@@ -1728,10 +1995,10 @@ class ServerAetherActivity : BaseServerActivity() {
                             // The scan is only worth running because it changes the
                             // profile: the core names the gateway it kept.
                             val profile = state.toProfileItem(initialConfig)
-                            AetherScanner.scan(context, profile) { line ->
-                                LogUtil.d(AppConfig.TAG, "aether scan | $line")
+                            val found = AetherScanner.scan(context, profile) { line ->
                                 onLine(line)
-                            }?.let { found ->
+                            }
+                            if (found != null) {
                                 AetherScanner.apply(profile, found)
                                 runOnUiThread {
                                     state.address = profile.server.orEmpty()
@@ -1746,6 +2013,7 @@ class ServerAetherActivity : BaseServerActivity() {
                                     }
                                 }
                             }
+                            found != null
                         }
                     },
                     enabled = busy == null && hasKey,
@@ -1759,15 +2027,10 @@ class ServerAetherActivity : BaseServerActivity() {
                     label = resetLabel,
                     onClick = {
                         if (busy != null) return@FormActionButton
-                        busy = resetLabel
-                        log.clear()
-                        scope.launch(Dispatchers.IO) {
+                        keys.runOneShot(scope, resetLabel, silent = false, block = {
                             AetherIdentityManager.reset(context)
-                            runOnUiThread {
-                                identity = AetherIdentityManager.status(context, protocol)
-                                busy = null
-                            }
-                        }
+                            true
+                        })
                     },
                     enabled = busy == null && hasKey,
                     style = FormActionStyle.Text,
@@ -1804,12 +2067,11 @@ class ServerAetherActivity : BaseServerActivity() {
             if (liquid) {
                 Box(
                     modifier = Modifier
-                        .liquidGlass(
+                        .matteSurface(
                             palette = palette,
-                            material = GlassMaterial.Soft,
-                            shape = SquircleShape(9.dp),
+                            shape = RoundedCornerShape(9.dp),
                             selected = working,
-                            elevation = 1.dp,
+                            elevation = 3.dp,
                         )
                         .padding(horizontal = 8.dp, vertical = 2.dp),
                     contentAlignment = Alignment.Center,

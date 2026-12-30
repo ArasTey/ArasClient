@@ -68,6 +68,12 @@ object HelperProcessSupport {
         // Serialized: both managers hold one global slot, so two chains claiming
         // them concurrently would silently take each other's daemon.
         synchronized(lock) {
+            val started = ArrayList<ProfileItem>(helpers.size)
+            fun fail(message: String): Acquired {
+                releaseLocked(started)
+                return Acquired(emptyList(), message)
+            }
+
             for (helper in helpers) {
                 when (helper.configType) {
                     EConfigType.AETHER, EConfigType.PSIPHON, EConfigType.TOR -> {
@@ -75,12 +81,11 @@ object HelperProcessSupport {
                         when {
                             aetherRefs == 0 -> {
                                 val error = startAether(context, helper, onAetherExit)
-                                if (error != null) return Acquired(emptyList(), error)
+                                if (error != null) return fail(error)
                                 aetherKey = key
                             }
 
-                            aetherKey != key -> return Acquired(
-                                emptyList(),
+                            aetherKey != key -> return fail(
                                 "The aether core is already running for a different profile " +
                                     "(${helper.remarks}); it can only serve one at a time"
                             )
@@ -93,12 +98,11 @@ object HelperProcessSupport {
                         when {
                             mieruRefs == 0 -> {
                                 val error = startMieru(context, helper)
-                                if (error != null) return Acquired(emptyList(), error)
+                                if (error != null) return fail(error)
                                 mieruKey = key
                             }
 
-                            mieruKey != key -> return Acquired(
-                                emptyList(),
+                            mieruKey != key -> return fail(
                                 "The mieru client is already running for a different profile " +
                                     "(${helper.remarks}); it can only serve one at a time"
                             )
@@ -108,34 +112,39 @@ object HelperProcessSupport {
 
                     else -> Unit
                 }
+                started += helper
             }
+            return Acquired(started, null)
         }
-        return Acquired(helpers, null)
     }
 
     /** Stops the daemons [acquire] started, once nothing is using them. */
     fun release(acquired: Acquired) {
         synchronized(lock) {
-            acquired.profiles.forEach { helper ->
-                when (helper.configType) {
-                    EConfigType.AETHER, EConfigType.PSIPHON, EConfigType.TOR -> {
-                        aetherRefs = (aetherRefs - 1).coerceAtLeast(0)
-                        if (aetherRefs == 0) {
-                            aetherKey = null
-                            AetherCoreManager.stop()
-                        }
-                    }
+            releaseLocked(acquired.profiles)
+        }
+    }
 
-                    EConfigType.MIERU -> {
-                        mieruRefs = (mieruRefs - 1).coerceAtLeast(0)
-                        if (mieruRefs == 0) {
-                            mieruKey = null
-                            MieruProcessManager.stop()
-                        }
+    private fun releaseLocked(profiles: List<ProfileItem>) {
+        profiles.forEach { helper ->
+            when (helper.configType) {
+                EConfigType.AETHER, EConfigType.PSIPHON, EConfigType.TOR -> {
+                    aetherRefs = (aetherRefs - 1).coerceAtLeast(0)
+                    if (aetherRefs == 0) {
+                        aetherKey = null
+                        AetherCoreManager.stop()
                     }
-
-                    else -> Unit
                 }
+
+                EConfigType.MIERU -> {
+                    mieruRefs = (mieruRefs - 1).coerceAtLeast(0)
+                    if (mieruRefs == 0) {
+                        mieruKey = null
+                        MieruProcessManager.stop()
+                    }
+                }
+
+                else -> Unit
             }
         }
     }

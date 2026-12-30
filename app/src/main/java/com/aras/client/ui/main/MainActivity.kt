@@ -71,6 +71,7 @@ import com.aras.client.ui.settings.ThemeActivity
 import com.aras.client.ui.subscription.SubSettingActivity
 import com.aras.client.ui.subscription.SubscriptionEditorResult
 import com.aras.client.ui.userasset.UserAssetActivity
+import com.aras.client.util.BoundedInput
 import com.aras.client.util.LogUtil
 import com.aras.client.util.Utils
 import com.aras.client.ui.compose.appDialogContainerColor
@@ -137,7 +138,9 @@ class MainActivity : HelperBaseComponentActivity() {
         mainViewModel.onAction(MainAction.Initialize)
 
         checkAndRequestPermission(PermissionType.POST_NOTIFICATIONS) {}
-        maybeImportOpenedArasc(intent)
+        // A recreated activity carries the launch intent again; only a fresh launch
+        // (or a new intent delivered to onNewIntent) may import the opened file.
+        if (savedInstanceState == null) maybeImportOpenedArasc(intent)
         handleSubscriptionNavigation(intent)
     }
 
@@ -174,15 +177,16 @@ class MainActivity : HelperBaseComponentActivity() {
         val name = uri.lastPathSegment ?: ""
         val looksArasc = type == "application/x-arasc" || name.endsWith(".arasc", true)
         if (!looksArasc) return
-        // Guard against re-handling the same intent after rotation.
-        val key = "arasc_opened_$uri"
-        if (MmkvManager.decodeSettingsString(key) != null) return
-        MmkvManager.encodeSettings(key, "1")
         lifecycleScope.launch(Dispatchers.IO) {
             try {
-                val data = contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                if (data != null) {
-                    withContext(Dispatchers.Main) { handleArascAttempt(data, null) }
+                val data = contentResolver.openInputStream(uri)
+                    ?.use { BoundedInput.readBytes(it, MAX_ARASC_IMPORT_BYTES) }
+                withContext(Dispatchers.Main) {
+                    if (data != null) {
+                        handleArascAttempt(data, null)
+                    } else {
+                        toastError(R.string.toast_failure)
+                    }
                 }
             } catch (e: Exception) {
                 LogUtil.e(AppConfig.TAG, "Failed to read opened .arasc file", e)
@@ -322,7 +326,10 @@ class MainActivity : HelperBaseComponentActivity() {
             try {
                 val bytes = ArasExportImportManager.buildExport(listOf(Triple("", "", listOf(guid))), null)
                 val remarks = MmkvManager.decodeServerConfig(guid)?.remarks ?: "config"
-                val safeName = remarks.replace(Regex("[^A-Za-z0-9._-]+"), "_").take(40)
+                val safeName = remarks.replace(Regex("[^A-Za-z0-9._-]+"), "_")
+                    .take(40)
+                    .trim('.')
+                    .ifBlank { "config" }
                 val dir = File(cacheDir, "share").apply { mkdirs() }
                 val file = File(dir, "$safeName.arasc")
                 file.writeBytes(bytes)
@@ -447,7 +454,7 @@ class MainActivity : HelperBaseComponentActivity() {
     }
 
     private fun startIkeV2FromUi() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+        if (!IkeV2Manager.isSupported()) {
             toast(R.string.toast_ikev2_requires_android10)
             return
         }
@@ -535,11 +542,16 @@ class MainActivity : HelperBaseComponentActivity() {
         launchFileChooser { uri ->
             if (uri == null) return@launchFileChooser
             try {
-                contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
-                    mainViewModel.onAction(MainAction.ImportBatchConfig(reader.readText()))
+                val text = contentResolver.openInputStream(uri)
+                    ?.use { BoundedInput.readText(it, MAX_CONFIG_IMPORT_BYTES) }
+                if (text != null) {
+                    mainViewModel.onAction(MainAction.ImportBatchConfig(text))
+                } else {
+                    toastError(R.string.toast_failure)
                 }
             } catch (e: Exception) {
                 LogUtil.e(AppConfig.TAG, "Failed to read content from URI", e)
+                toastError(R.string.toast_failure)
             }
         }
     }
@@ -552,7 +564,8 @@ class MainActivity : HelperBaseComponentActivity() {
             if (uri == null) return@launchFileChooser
             lifecycleScope.launch(Dispatchers.IO) {
                 try {
-                    val data = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    val data = contentResolver.openInputStream(uri)
+                        ?.use { BoundedInput.readBytes(it, MAX_ARASC_IMPORT_BYTES) }
                     if (data == null) {
                         withContext(Dispatchers.Main) { toastError(R.string.toast_failure) }
                         return@launch
@@ -570,7 +583,12 @@ class MainActivity : HelperBaseComponentActivity() {
     private fun handleArascAttempt(bytes: ByteArray, password: CharArray?) {
         LogUtil.i(AppConfig.TAG, "arasc: attempt start, bytes=${bytes.size}, pw=${password != null}")
         lifecycleScope.launch(Dispatchers.IO) {
-            when (val attempt = ArasExportImportManager.tryImport(bytes, password)) {
+            val attempt = try {
+                ArasExportImportManager.tryImport(bytes, password)
+            } finally {
+                password?.fill('\u0000')
+            }
+            when (attempt) {
                 is ArasExportImportManager.ImportAttempt.NeedPassword -> {
                     pendingArascBytes = bytes
                     withContext(Dispatchers.Main) {
@@ -695,3 +713,7 @@ class MainActivity : HelperBaseComponentActivity() {
         return super.onKeyDown(keyCode, event)
     }
 }
+
+/** Upper bounds for picked or opened import files so a huge file cannot exhaust the heap. */
+private const val MAX_ARASC_IMPORT_BYTES = 16 * 1024 * 1024
+private const val MAX_CONFIG_IMPORT_BYTES = 8 * 1024 * 1024

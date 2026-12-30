@@ -36,10 +36,8 @@ import com.aras.client.dto.TranslatorsCredit
 import com.aras.client.dto.TranslatorsParser
 import com.aras.client.ui.base.BaseComponentActivity
 import com.aras.client.ui.compose.AppTopBar
-import com.aras.client.ui.compose.GlassMaterial
 import com.aras.client.ui.compose.LocalGlassPalette
-import com.aras.client.ui.compose.SquircleShape
-import com.aras.client.ui.compose.liquidGlass
+import com.aras.client.ui.compose.matteSurface
 import com.aras.client.ui.compose.NavigationBarsSpacer
 import com.aras.client.ui.compose.tvFocusRing
 import com.aras.client.util.Utils
@@ -93,14 +91,15 @@ fun TranslatorsScreen(onBackClick: () -> Unit) {
 private fun TranslationCreditCard(credit: TranslatorsCredit) {
     val palette = LocalGlassPalette.current
     val liquid = palette.isLiquid
+    val shape = CardDefaults.shape
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .then(
-                if (liquid) Modifier.liquidGlass(palette, GlassMaterial.Regular, SquircleShape(16.dp), elevation = 2.dp)
+                if (liquid) Modifier.matteSurface(palette, shape, elevation = 4.dp)
                 else Modifier
             ),
-        shape = if (liquid) SquircleShape(16.dp) else CardDefaults.shape,
+        shape = shape,
         colors = CardDefaults.cardColors(
             containerColor = if (liquid) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerLow
         )

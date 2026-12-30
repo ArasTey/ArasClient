@@ -73,8 +73,8 @@ class RealPingWorkerService(
     private val totalCount = AtomicInteger(0)
 
     fun start() {
+        totalCount.set(guids.size)
         val jobs = guids.map { guid ->
-            totalCount.incrementAndGet()
             scope.launch {
                 runningCount.incrementAndGet()
                 try {
@@ -97,10 +97,9 @@ class RealPingWorkerService(
                 } catch (_: Throwable) {
                     // ignore
                 } finally {
-                    val count = totalCount.decrementAndGet()
                     val left = runningCount.decrementAndGet()
                     if (scope.isActive) {
-                        onEvent(RealPingEvent.Progress("$left / $count"))
+                        onEvent(RealPingEvent.Progress("$left / ${totalCount.get()}"))
                     }
                 }
             }
@@ -165,33 +164,29 @@ class RealPingWorkerService(
     }
 
     /**
-     * Standard mode: Aras's existing measurement, bounded by one real five-second
-     * budget per profile across live tunnel, fallback endpoints, helper startup and
-     * the one helper warm-up retry.
+     * Standard mode: Aras's existing measurement. Each native probe gets a deadline
+     * that covers the native call itself (12 s delay + up to 15 s egress lookup);
+     * a shorter Kotlin budget discarded delays the native side had already measured,
+     * which showed working profiles as "-".
      */
     private suspend fun startRealPing(guid: String): PingResult {
         val retFailure = PingResult(-1L)
-        val deadline = PingTimeout.Deadline()
 
         val config = MmkvManager.decodeServerConfig(guid) ?: return retFailure
         // IKEv2 has no core outbound to probe: without a live platform session the
         // only measurable path is the gateway's plain TCP door, and when even that
         // is filtered the honest answer is the last measured delay, not a -1 that
         // would make a working profile look broken.
-        measureIkev2Fallback(guid, config, deadline)?.let { return it }
+        measureIkev2Fallback(guid, config, PingTimeout.Deadline())?.let { return it }
         // The profile the tunnel is running right now is measured through that tunnel —
         // the same instance and endpoints the bottom bar uses, so the card and the bar
         // cannot disagree. The fresh instance the probe builds keeps only the outbounds,
         // which is a different set of decisions than the live tunnel makes.
         if (guid == MmkvManager.getSelectServer()) {
-            val remaining = deadline.remainingMillis()
-            val live = if (remaining > 0L) CoreServiceManager.measureLiveTunnelDelay(remaining) else -1L
+            val live = CoreServiceManager.measureLiveTunnelDelay()
             if (live >= 0) {
                 rememberIkev2Delay(guid, config, live)
                 return PingResult(live)
-            }
-            if (deadline.expired()) {
-                return retFailure
             }
         }
         val chain = CoreConfigContextBuilder.resolveChainProfiles(context, guid)
@@ -221,20 +216,15 @@ class RealPingWorkerService(
                 return@run retFailure
             }
             try {
-                val first = measureOnce(configResult.content, deadline)
+                val first = measureOnce(configResult.content)
                 if (first.delayMillis >= 0 || !helperChain) {
                     rememberIkev2Delay(guid, config, first.delayMillis)
                     return@run first
                 }
                 // A helper that has just come up can lose the first probe while its
                 // listener settles; a second try is what turns a cold -1 into a delay.
-                val remaining = deadline.remainingMillis()
-                if (remaining <= 400L) {
-                    rememberIkev2Delay(guid, config, first.delayMillis)
-                    return@run first
-                }
                 delay(400L)
-                val second = measureOnce(configResult.content, deadline)
+                val second = measureOnce(configResult.content)
                 val picked = if (second.delayMillis >= 0) second else first
                 rememberIkev2Delay(guid, config, picked.delayMillis)
                 picked
@@ -313,7 +303,13 @@ class RealPingWorkerService(
                 // The native batch API only returns the delay. Reuse the standard
                 // ping's own measurement (same config, dial path and IP API) for
                 // the follow-up lookup, then keep the fast delay it already got.
-                val located = measureOnce(configResult.content, PingTimeout.Deadline())
+                // The lookup is a full delay + egress call, so it needs the standard
+                // budget rather than the five-second fast-ping cap; one shared
+                // deadline keeps the optional lookup bounded across both URLs.
+                val located = measureOnce(
+                    configResult.content,
+                    deadline = PingTimeout.Deadline(AppConfig.STANDARD_PING_TIMEOUT_MS),
+                )
                 if (cancelled.get()) PingResult(delay) else PingResult(
                     delayMillis = delay,
                     country = located.country,
@@ -351,21 +347,22 @@ class RealPingWorkerService(
 
     private fun measureOnce(
         content: String,
-        deadline: PingTimeout.Deadline = PingTimeout.Deadline()
+        timeoutMs: Long = AppConfig.STANDARD_PING_TIMEOUT_MS,
+        deadline: PingTimeout.Deadline? = null,
     ): PingResult {
         for (url in delayTestUrls()) {
-            val remaining = deadline.remainingMillis()
-            if (remaining <= 0L) return PingResult(-1L)
+            val budget = deadline?.remainingMillis() ?: timeoutMs
+            if (budget <= 0L) return PingResult(-1L)
             val info = CoreNativeManager.measureOutboundDelayWithInfo(
                 content,
                 url,
                 ipApiUrl(),
-                remaining
+                budget
             ) ?: continue
             if (info.getDelay() >= 0) {
                 return PingResult(info.getDelay(), info.getCountry(), info.getIP())
             }
-            if (deadline.expired()) return PingResult(-1L)
+            if (deadline?.expired() == true) return PingResult(-1L)
         }
         return PingResult(-1L)
     }

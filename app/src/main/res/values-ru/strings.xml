@@ -544,4 +544,17 @@
     <string name="server_obfs_type">Тип обфускации</string>
     <string name="server_lab_min_packet_size">Мин. размер пакета (необязательно, по умолчанию 512)</string>
     <string name="server_lab_max_packet_size">Макс. размер пакета (необязательно, по умолчанию 1200)</string>
+    <string name="aether_key_prompt_title">Получить ключ WARP?</string>
+    <string name="aether_key_prompt_message">У этого профиля Aether ещё нет ключа WARP. Получить его сейчас? Регистрация ключа обращается к API Cloudflare и требует подключения к интернету.</string>
+    <string name="aether_key_prompt_working_title">Получение ключа WARP</string>
+    <string name="aether_key_prompt_working_message">Регистрация нового ключа в Cloudflare. Это может занять до двух минут.</string>
+    <string name="aether_key_prompt_approve">Одобрить</string>
+    <string name="aether_key_prompt_reject">Отклонить</string>
+    <string name="custom_editor_lines">%1$d строк</string>
+    <string name="server_section_basic">Сервер</string>
+    <string name="server_section_protocol">Протокол</string>
+    <string name="server_section_security">Безопасность потока</string>
+    <string name="server_section_routing">Маршрутизация</string>
+    <string name="server_section_connection">Подключение</string>
+    <string name="server_section_certificate">Сертификат</string>
 </resources>

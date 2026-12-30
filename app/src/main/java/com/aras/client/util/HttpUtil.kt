@@ -405,17 +405,25 @@ object HttpUtil {
                     LogUtil.w(AppConfig.TAG, "Failed to download file, code=${response.code}, url=$url")
                     return false
                 }
-                val body = response.body ?: return false
-                body.byteStream().use { input ->
+                val body = response.body
+                val copied = body.byteStream().use { input ->
                     targetFile.outputStream().use { output ->
-                        input.copyTo(output)
+                        BoundedInput.copyTo(input, output, MAX_DOWNLOAD_BYTES)
                     }
+                }
+                if (!copied) {
+                    if (targetFile.isFile) targetFile.delete()
+                    LogUtil.w(AppConfig.TAG, "Download exceeds the size limit, url=$url")
+                    return false
                 }
                 true
             }
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "Failed to download file: $url", e)
+            if (targetFile.isFile) targetFile.delete()
             false
         }
     }
 }
+
+private const val MAX_DOWNLOAD_BYTES = 128L * 1024 * 1024

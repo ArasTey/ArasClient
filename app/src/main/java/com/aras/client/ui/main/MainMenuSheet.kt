@@ -41,7 +41,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -49,13 +49,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.aras.client.AppConfig
 import com.aras.client.R
 import com.aras.client.extension.ltrIsolated
 import com.aras.client.ui.compose.GlassMaterial
 import com.aras.client.ui.compose.LocalGlassPalette
-import com.aras.client.ui.compose.SquircleShape
 import com.aras.client.ui.compose.liquidGlass
+import com.aras.client.ui.compose.matteSurface
 import com.aras.client.ui.compose.pressScale
 import com.aras.client.ui.compose.LocalTvMode
 import com.aras.client.ui.compose.rememberIsTelevision
@@ -145,7 +146,7 @@ fun MainMenuSheet(
     // A sheet lives in its own window; re-detect instead of trusting the local.
     val isTv = LocalTvMode.current || rememberIsTelevision()
     val palette = LocalGlassPalette.current
-    val sheetShape = if (palette.isLiquid) SquircleShape(28.dp) else androidx.compose.material3.BottomSheetDefaults.ExpandedShape
+    val sheetShape = androidx.compose.material3.BottomSheetDefaults.ExpandedShape
     val firstTile = remember { FocusRequester() }
     LaunchedEffect(isTv) {
         if (!isTv) return@LaunchedEffect
@@ -192,7 +193,7 @@ fun MainMenuSheet(
                     .fillMaxWidth()
                     .then(
                         if (palette.isLiquid) {
-                            Modifier.liquidGlass(palette, GlassMaterial.Soft, SquircleShape(18.dp), elevation = 1.dp)
+                            Modifier.matteSurface(palette, RoundedCornerShape(18.dp), elevation = 4.dp)
                         } else {
                             Modifier
                                 .clip(RoundedCornerShape(18.dp))
@@ -301,10 +302,13 @@ private fun SectionHeader(title: String) {
             .padding(start = 4.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        val palette = LocalGlassPalette.current
         Text(
             text = title,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = if (palette.isLiquid) palette.faint else MaterialTheme.colorScheme.onSurfaceVariant,
+            letterSpacing = if (palette.isLiquid) 0.7.sp else MaterialTheme.typography.labelSmall.letterSpacing,
+            fontWeight = if (palette.isLiquid) FontWeight.SemiBold else FontWeight.Medium,
         )
         Spacer(Modifier.size(10.dp))
         HorizontalDivider(
@@ -325,16 +329,18 @@ private fun MenuTileCard(
     val palette = LocalGlassPalette.current
     // Every tile icon shares one accent so the hub reads as a single family.
     val accent = palette.accent
-    val tileFill = if (palette.isDark) Color(0x14FFFFFF) else Color(0xF2FFFFFF)
-    val tileShape = if (palette.isLiquid) SquircleShape(18.dp) else RoundedCornerShape(18.dp)
+    val dark = palette.isDark
+    val liquid = palette.isLiquid
+    val tileFill = if (dark) Color(0x14FFFFFF) else Color(0xF2FFFFFF)
+    val tileShape = RoundedCornerShape(18.dp)
     val interactionSource = remember { MutableInteractionSource() }
     Column(
         modifier = modifier
             .then(
-                if (palette.isLiquid) {
+                if (liquid) {
                     Modifier
                         .pressScale(interactionSource, 0.965f)
-                        .liquidGlass(palette, GlassMaterial.Regular, tileShape, elevation = 1.dp)
+                        .matteSurface(palette, tileShape, elevation = 4.dp)
                 } else {
                     Modifier
                         .clip(tileShape)
@@ -352,13 +358,33 @@ private fun MenuTileCard(
             modifier = Modifier
                 .size(38.dp)
                 .clip(CircleShape)
-                .background(accent.copy(alpha = 0.15f)),
+                .then(
+                    if (liquid) {
+                        if (dark) {
+                            // Dark: plain tinted puck with ice-blue ink.
+                            Modifier
+                                .background(Color(0x16FFFFFF))
+                                .border(0.8.dp, Color(0x1AFFFFFF), CircleShape)
+                        } else {
+                            // Light: one blue gradient puck with a white glyph.
+                            Modifier
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(Color(0xFF3E9EFF), Color(0xFF0A6FE8))
+                                    )
+                                )
+                                .border(0.8.dp, Color(0x52FFFFFF), CircleShape)
+                        }
+                    } else {
+                        Modifier.background(accent.copy(alpha = 0.15f))
+                    }
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = null,
-                tint = accent,
+                tint = if (liquid) (if (dark) palette.sky else Color.White) else accent,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -393,7 +419,7 @@ private fun WideActionRow(
 ) {
     val palette = LocalGlassPalette.current
     val fill = if (palette.isDark) Color(0x14FFFFFF) else Color(0xF2FFFFFF)
-    val rowShape = if (palette.isLiquid) SquircleShape(14.dp) else RoundedCornerShape(14.dp)
+    val rowShape = RoundedCornerShape(14.dp)
     val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
@@ -402,7 +428,7 @@ private fun WideActionRow(
                 if (palette.isLiquid) {
                     Modifier
                         .pressScale(interactionSource, 0.985f)
-                        .liquidGlass(palette, GlassMaterial.Regular, rowShape, elevation = 1.dp)
+                        .matteSurface(palette, rowShape, elevation = 4.dp)
                 } else {
                     Modifier
                         .clip(rowShape)
@@ -442,7 +468,7 @@ private fun ContactChip(
 ) {
     val palette = LocalGlassPalette.current
     val chipFill = if (palette.isDark) Color(0x14FFFFFF) else Color(0xF2FFFFFF)
-    val chipShape = if (palette.isLiquid) SquircleShape(14.dp) else RoundedCornerShape(14.dp)
+    val chipShape = RoundedCornerShape(14.dp)
     val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
@@ -450,7 +476,7 @@ private fun ContactChip(
                 if (palette.isLiquid) {
                     Modifier
                         .pressScale(interactionSource, 0.97f)
-                        .liquidGlass(palette, GlassMaterial.Clear, chipShape, elevation = 0.dp)
+                        .matteSurface(palette, chipShape, elevation = 4.dp)
                 } else {
                     Modifier
                         .clip(chipShape)

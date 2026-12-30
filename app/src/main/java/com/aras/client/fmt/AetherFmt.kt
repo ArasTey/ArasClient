@@ -22,7 +22,6 @@ import com.aras.client.enums.AetherScanMode
 import com.aras.client.enums.AetherTransport
 import com.aras.client.enums.EConfigType
 import com.aras.client.extension.idnHost
-import com.aras.client.extension.nullIfBlank
 import com.aras.client.util.Utils
 import java.net.URI
 
@@ -288,7 +287,8 @@ object AetherFmt : FmtBase() {
      * the tunnel and the other around it.
      */
     fun normalize(config: ProfileItem): Problem? =
-        normalizeCarrierOnly(config)
+        normalizeGateway(config)
+            ?: normalizeCarrierOnly(config)
             ?: normalizeListenPort(config)
             ?: normalizeDns(config)
             ?: normalizeExitLoc(config)
@@ -298,6 +298,32 @@ object AetherFmt : FmtBase() {
             ?: normalizeOpener(config)
             ?: normalizeHandshakeVia(config)
             ?: normalizeNat64(config)
+
+    /**
+     * The gateway, when one is named, has to be an address the core can dial: it is
+     * passed to the core only when it parses as an IPv4/IPv6 pair, and a value that
+     * does not would otherwise be dropped and turn the profile into a scan. The same
+     * goes for a two-hop tunnel's outer and inner gateways: both or neither (neither
+     * scans), each an IP with a port, and never the same host on both ends.
+     */
+    private fun normalizeGateway(config: ProfileItem): Problem? {
+        val address = config.server.orEmpty().trim()
+        if (address.isNotEmpty() && AetherEndpoint.of(address, config.serverPort) == null) {
+            return Problem.INVALID_PEER
+        }
+        if (AetherProtocol.fromString(config.aetherProtocol).twoHops) {
+            val outer = config.aetherWiwOuter.orEmpty().trim()
+            val inner = config.aetherWiwInner.orEmpty().trim()
+            if (outer.isEmpty() != inner.isEmpty()) return Problem.INVALID_HOP
+            if (outer.isNotEmpty()) {
+                val outerHop = AetherEndpoint.parse(outer)
+                val innerHop = AetherEndpoint.parse(inner)
+                if (outerHop == null || innerHop == null) return Problem.INVALID_HOP
+                if (outerHop == innerHop) return Problem.SHARED_HOP
+            }
+        }
+        return null
+    }
 
     /**
      * A Psiphon or Tor profile is the carrier alone: the core starts no tunnel, so the

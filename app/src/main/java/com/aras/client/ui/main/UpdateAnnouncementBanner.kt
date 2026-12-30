@@ -16,18 +16,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.aras.client.R
 import com.aras.client.dto.CheckUpdateResult
-import com.aras.client.ui.compose.GlassMaterial
 import com.aras.client.ui.compose.LocalGlassPalette
 import com.aras.client.ui.compose.LocalTvMode
-import com.aras.client.ui.compose.SquircleShape
-import com.aras.client.ui.compose.liquidGlass
+import com.aras.client.ui.compose.matteSurface
 import com.aras.client.ui.compose.tvFocusRing
 
 @Composable
@@ -50,14 +47,14 @@ fun UpdateAnnouncementBanner(
         this
     }
     val palette = LocalGlassPalette.current
-    val shape = if (palette.isLiquid) SquircleShape(16.dp) else MaterialTheme.shapes.medium
+    val shape = MaterialTheme.shapes.medium
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp)
             .then(
                 if (palette.isLiquid) {
-                    Modifier.liquidGlass(palette, GlassMaterial.Regular, shape, elevation = 1.dp)
+                    Modifier.matteSurface(palette, shape, elevation = 4.dp)
                 } else {
                     Modifier
                         .clip(shape)

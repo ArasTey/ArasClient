@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -41,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
@@ -49,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.aras.client.R
 
 enum class FormActionStyle {
@@ -118,29 +121,22 @@ fun FormActionButton(
         return
     }
 
-    val shape = remember { SquircleShape(16.dp) }
+    val shape = remember { RoundedCornerShape(16.dp) }
     val interactionSource = remember { MutableInteractionSource() }
     val alpha = if (enabled) 1f else 0.42f
     val ink = when (style) {
-        FormActionStyle.Primary -> if (palette.isDark) Color(0xFFF4F7FC) else Color(0xFF063A5E)
+        FormActionStyle.Primary -> Color.White
         FormActionStyle.Outline, FormActionStyle.Text -> palette.accent
     }.copy(alpha = alpha)
 
     val base = modifier.then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
     val surface = when (style) {
         FormActionStyle.Primary -> base
+            .graphicsLayer { this.alpha = alpha }
             .pressScale(interactionSource, 0.97f)
-            .then(
-                Modifier.liquidGlass(
-                    palette = palette,
-                    material = GlassMaterial.Regular,
-                    shape = shape,
-                    selected = enabled,
-                    selection = if (enabled) 1f else 0.3f,
-                    elevation = 2.dp,
-                )
-            )
-            .clip(shape)
+            // One blue gradient lens for primary actions: top highlight, white
+            // ring and azure shadow.
+            .primaryLens(palette = palette, shape = shape, elevation = 7.dp)
             .clickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
@@ -155,12 +151,11 @@ fun FormActionButton(
             .then(
                 Modifier.liquidGlass(
                     palette = palette,
-                    material = GlassMaterial.Soft,
+                    material = GlassMaterial.Regular,
                     shape = shape,
                     elevation = 1.dp,
                 )
             )
-            .clip(shape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
@@ -214,7 +209,7 @@ fun FormActionButton(
 @Composable
 fun FormCard(
     modifier: Modifier = Modifier,
-    shape: Shape = remember { SquircleShape(22.dp) },
+    shape: Shape = remember { RoundedCornerShape(22.dp) },
     material: GlassMaterial = GlassMaterial.Regular,
     elevation: Dp = 3.dp,
     contentPadding: PaddingValues = PaddingValues(0.dp),
@@ -230,10 +225,37 @@ fun FormCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .liquidGlass(palette, material, shape, elevation = elevation)
+            .matteSurface(palette, shape, elevation = elevation)
             .padding(contentPadding),
         content = content,
     )
+}
+
+/**
+ * One titled group of editor fields: a card (glass or stock Material) with a
+ * section label and its fields, so a long profile editor reads as a few clear
+ * sections instead of an undifferentiated run of inputs.
+ */
+@Composable
+fun FormSection(
+    title: String,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    FormCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+    ) {
+        Column(modifier = Modifier.padding(bottom = 12.dp)) {
+            FormSectionHeader(title = title)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                content = content,
+            )
+        }
+    }
 }
 
 /** A quiet action note in the editor, aligned with the fields around it. */
@@ -286,18 +308,27 @@ fun FormSectionHeader(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalGlassPalette.current
+    val liquid = palette.isLiquid
     Text(
-        text = title,
+        text = if (liquid) title.uppercase() else title,
         modifier = modifier
             .fillMaxWidth()
             .padding(
-                start = if (palette.isLiquid) 18.dp else 16.dp,
+                start = if (liquid) 18.dp else 16.dp,
                 end = 16.dp,
-                top = if (palette.isLiquid) 12.dp else 8.dp,
-                bottom = 4.dp,
+                top = if (liquid) 14.dp else 8.dp,
+                bottom = 6.dp,
             ),
-        style = MaterialTheme.typography.titleSmall,
-        color = if (palette.isLiquid) palette.accent else MaterialTheme.colorScheme.secondary,
+        style = if (liquid) {
+            MaterialTheme.typography.labelSmall.copy(
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.7.sp,
+            )
+        } else {
+            MaterialTheme.typography.titleSmall
+        },
+        color = if (liquid) palette.faint else MaterialTheme.colorScheme.secondary,
     )
 }
 
@@ -331,23 +362,14 @@ fun FormCheckboxRow(
         return
     }
 
-    val shape = remember { SquircleShape(16.dp) }
+    val shape = remember { RoundedCornerShape(16.dp) }
     val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 3.dp)
             .pressScale(interactionSource, 0.99f)
-            .then(
-                Modifier.liquidGlass(
-                    palette = palette,
-                    material = GlassMaterial.Soft,
-                    shape = shape,
-                    selected = checked,
-                    elevation = 1.dp,
-                )
-            )
-            .clip(shape)
+            .matteSurface(palette, shape, selected = checked, elevation = 3.dp)
             .toggleable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
@@ -376,7 +398,7 @@ private fun FormCheckIndicator(
     enabled: Boolean,
 ) {
     val palette = LocalGlassPalette.current
-    val shape = remember { SquircleShape(7.dp) }
+    val shape = remember { RoundedCornerShape(7.dp) }
     val alpha = if (enabled) 1f else 0.42f
     Box(
         modifier = Modifier
@@ -455,11 +477,11 @@ fun FormLogPanel(
         }
         return
     }
-    val shape = remember { SquircleShape(14.dp) }
+    val shape = remember { RoundedCornerShape(14.dp) }
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .liquidGlass(palette, GlassMaterial.Dark, shape, elevation = 1.dp)
+            .matteSurface(palette, shape, elevation = 3.dp)
             .padding(12.dp),
     ) {
         Text(
@@ -482,7 +504,7 @@ fun FormDialogTextField(
 ) {
     val palette = LocalGlassPalette.current
     val liquid = palette.isLiquid
-    val shape = remember { SquircleShape(18.dp) }
+    val shape = remember { RoundedCornerShape(18.dp) }
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -509,12 +531,7 @@ fun FormDialogTextField(
             .fillMaxWidth()
             .then(
                 if (liquid) {
-                    Modifier.liquidGlass(
-                        palette = palette,
-                        material = GlassMaterial.Regular,
-                        shape = shape,
-                        elevation = 1.dp,
-                    )
+                    Modifier.matteSurface(palette, shape, elevation = 2.dp)
                 } else Modifier
             ),
     )

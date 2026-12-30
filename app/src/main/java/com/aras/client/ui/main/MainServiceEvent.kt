@@ -12,9 +12,18 @@ sealed class MainServiceEvent {
     data class StateStartFailure(val message: String?) : MainServiceEvent()
     data object StateStopSuccess : MainServiceEvent()
     data class MeasureDelayResult(val result: ConnectionTestResult) : MainServiceEvent()
-    data class MeasureConfigSuccess(val guid: String) : MainServiceEvent()
-    data class MeasureConfigNotify(val progress: String) : MainServiceEvent()
-    data class MeasureConfigFinish(val finishedCount: String?) : MainServiceEvent()
+    data class MeasureConfigSuccess(
+        val guid: String,
+        val requestId: String = "",
+        val delayMillis: Long? = null,
+    ) : MainServiceEvent()
+    data class MeasureConfigNotify(val progress: String, val requestId: String = "") : MainServiceEvent()
+    data class MeasureConfigFinish(
+        val finishedCount: String?,
+        val requestId: String = "",
+        /** True when the test service stopped this request (e.g. notification stop), not a completed run. */
+        val cancelled: Boolean = false,
+    ) : MainServiceEvent()
     data class QuickConnectFinished(val result: QuickConnectResult) : MainServiceEvent()
     data object QuickConnectStarted : MainServiceEvent()
 }

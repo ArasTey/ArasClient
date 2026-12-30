@@ -19,7 +19,7 @@ import com.aras.client.handler.MmkvManager
 import com.aras.client.helper.MessageHelper
 import com.aras.client.helper.NotificationHelper
 import com.aras.client.util.LogUtil
-import java.util.Collections
+import java.util.concurrent.CopyOnWriteArrayList
 
 class CoreTestService : Service() {
 
@@ -27,8 +27,25 @@ class CoreTestService : Service() {
         super.attachBaseContext(newBase?.let(AppLocaleManager::localizedContext))
     }
 
-    // manage active batch workers so each batch is independent and cancellable
-    private val activeWorkers = Collections.synchronizedList(mutableListOf<RealPingWorkerService>())
+    private class ActiveTest(
+        val requestId: String,
+        val message: TestServiceMessage,
+        val expectedMembers: Set<String>,
+        val worker: RealPingWorkerService,
+    ) {
+        @Volatile
+        var cancelled: Boolean = false
+    }
+
+    // Each request owns its own worker and is tagged with the caller's requestId,
+    // so cancelling or finishing Real Delay never touches a concurrent Smart Connect
+    // request (and vice versa).
+    private val activeWorkers = CopyOnWriteArrayList<ActiveTest>()
+    private val stateLock = Any()
+
+    @Volatile
+    private var latestStartId: Int = 0
+
     private val cancelAction by lazy {
         val intent = Intent(this, CoreTestService::class.java).putExtra(
             "content",
@@ -71,7 +88,10 @@ class CoreTestService : Service() {
         LogUtil.i(AppConfig.TAG, "CoreTestService is being destroyed, cancelling ${activeWorkers.size} active workers")
         // cancel any active workers
         val snapshot = ArrayList(activeWorkers)
-        snapshot.forEach { it.cancel() }
+        snapshot.forEach {
+            it.cancelled = true
+            it.worker.cancel()
+        }
         activeWorkers.clear()
         NotificationHelper.stopForeground(this)
         super.onDestroy()
@@ -85,6 +105,7 @@ class CoreTestService : Service() {
      * @return The start mode.
      */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        synchronized(stateLock) { latestStartId = startId }
         NotificationHelper.startForeground(
             this,
             NotificationChannelType.CORE_TEST,
@@ -94,22 +115,25 @@ class CoreTestService : Service() {
         )
         val message = intent?.serializable<TestServiceMessage>("content")
         if (message == null) {
-            stopSelf(startId)
+            if (activeWorkers.isEmpty()) stopSelf(startId)
             return START_NOT_STICKY
         }
 
         when (message.key) {
             AppConfig.MSG_MEASURE_CONFIG_START -> handleMeasureStart(message, startId)
-            AppConfig.MSG_MEASURE_CONFIG_CANCEL -> handleMeasureCancel()
+            AppConfig.MSG_MEASURE_CONFIG_CANCEL -> handleMeasureCancel(message.requestId)
             else -> {
-                NotificationHelper.stopForeground(this); stopSelf(startId)
+                if (activeWorkers.isEmpty()) {
+                    NotificationHelper.stopForeground(this)
+                    stopSelf(startId)
+                }
             }
         }
         return START_NOT_STICKY
     }
 
     private fun handleMeasureStart(message: TestServiceMessage, startId: Int) {
-        LogUtil.i(AppConfig.TAG, "CoreTestService starting worker   subscription ${message.subscriptionId}")
+        LogUtil.i(AppConfig.TAG, "CoreTestService starting worker subscription=${message.subscriptionId} request=${message.requestId}")
 
         val guidsList = when {
             message.serverGuids.isNotEmpty() -> message.serverGuids
@@ -119,31 +143,42 @@ class CoreTestService : Service() {
 
         if (guidsList.isNotEmpty()) {
             val expectedMembers = guidsList.toSet()
-            lateinit var worker: RealPingWorkerService
-            worker = RealPingWorkerService(
+            lateinit var active: ActiveTest
+            val worker = RealPingWorkerService(
                 context = this,
                 guids = guidsList,
                 onlyTcp = message.onlyTcp,
                 onEvent = { event ->
-                    handleWorkerEvent(event, message, expectedMembers) {
-                        activeWorkers.remove(worker)
+                    handleWorkerEvent(event, active) {
+                        activeWorkers.remove(active)
                     }
                 }
             )
-            activeWorkers.add(worker)
+            active = ActiveTest(message.requestId, message, expectedMembers, worker)
+            synchronized(stateLock) {
+                latestStartId = startId
+                activeWorkers.add(active)
+            }
             worker.start()
         } else {
-            NotificationHelper.stopForeground(this)
-            stopSelf(startId)
+            synchronized(stateLock) {
+                if (activeWorkers.isEmpty()) {
+                    NotificationHelper.stopForeground(this)
+                    stopSelfResult(latestStartId)
+                }
+            }
         }
     }
 
     private fun handleWorkerEvent(
         event: RealPingEvent,
-        message: TestServiceMessage,
-        expectedMembers: Set<String>,
+        active: ActiveTest,
         onWorkerDone: () -> Unit,
     ) {
+        if (active.cancelled) return
+        val message = active.message
+        val requestId = active.requestId
+        val expectedMembers = active.expectedMembers
         when (event) {
             is RealPingEvent.Progress -> {
                 NotificationHelper.updateNotification(
@@ -152,30 +187,44 @@ class CoreTestService : Service() {
                     title = getString(R.string.app_name),
                     content = getString(R.string.connection_running_task_left, event.text)
                 )
-                MessageHelper.sendMsg2UI(this, AppConfig.MSG_MEASURE_CONFIG_NOTIFY, event.text)
+                MessageHelper.sendMsg2UI(this, AppConfig.MSG_MEASURE_CONFIG_NOTIFY, event.text, requestId)
             }
 
             is RealPingEvent.Result -> {
                 if (event.guid in expectedMembers &&
                     MmkvManager.decodeServerConfig(event.guid) != null
                 ) {
-                    MmkvManager.encodeServerTestDelayMillis(event.guid, event.delayMillis)
-                    // The batch measurement can carry the egress country back through
-                    // the same core dial path — persist it so cards show a flag
-                    // without a separate IP-echo request.
-                    if (event.delayMillis >= 0 && (event.country != null || event.ipAddress != null)) {
-                        MmkvManager.encodeServerTestCountry(
-                            guid = event.guid,
-                            country = event.country,
-                            ipAddress = event.ipAddress,
-                        )
+                    if (message.persistResults) {
+                        MmkvManager.encodeServerTestDelayMillis(event.guid, event.delayMillis)
+                        // The batch measurement can carry the egress country back through
+                        // the same core dial path — persist it so cards show a flag
+                        // without a separate IP-echo request. A failed/egress-less probe
+                        // clears any old flag instead of leaving a stale country beside
+                        // the fresh result.
+                        if (event.delayMillis >= 0 && (event.country != null || event.ipAddress != null)) {
+                            MmkvManager.encodeServerTestCountry(
+                                guid = event.guid,
+                                country = event.country,
+                                ipAddress = event.ipAddress,
+                            )
+                        } else {
+                            MmkvManager.clearServerTestCountry(event.guid)
+                        }
                     }
-                    MessageHelper.sendMsg2UI(this, AppConfig.MSG_MEASURE_CONFIG_SUCCESS, event.guid)
+                    MessageHelper.sendMsg2UI(
+                        this,
+                        AppConfig.MSG_MEASURE_CONFIG_SUCCESS,
+                        event.guid,
+                        requestId,
+                        event.delayMillis,
+                    )
                 }
             }
 
             is RealPingEvent.Finish -> {
-                if (message.subscriptionId.isNotEmpty()) {
+                // Smart Connect only measures to pick a target; it must not remove
+                // or reorder profiles out from under a concurrent Real Delay run.
+                if (message.finalizeSubscription && message.subscriptionId.isNotEmpty()) {
                     val currentMembers = MmkvManager.decodeServerList(message.subscriptionId).toSet()
                     val roundStillCurrent = expectedMembers.isNotEmpty() &&
                             expectedMembers.all { it in currentMembers }
@@ -191,26 +240,62 @@ class CoreTestService : Service() {
                 }
 
                 onWorkerDone()
-                // Workers run concurrently (a batch plus any single-card probes).
-                // The UI finalizes on the finish broadcast, so it only goes out
-                // once the last worker is done — an early one would end the round
-                // while other probes are still measuring.
-                if (activeWorkers.isEmpty()) {
-                    MessageHelper.sendMsg2UI(this, AppConfig.MSG_MEASURE_CONFIG_FINISH, event.status)
-                    NotificationHelper.stopForeground(this)
-                    stopSelf()
+                val finishRequest: Boolean
+                synchronized(stateLock) {
+                    finishRequest = activeWorkers.none { it.requestId == requestId }
+                }
+                // Every request finalizes on its own finish broadcast, even while
+                // another lane's workers are still measuring. The service itself
+                // stays in the foreground until no worker remains at all.
+                if (finishRequest) {
+                    MessageHelper.sendMsg2UI(this, AppConfig.MSG_MEASURE_CONFIG_FINISH, event.status, requestId)
+                }
+                synchronized(stateLock) {
+                    if (activeWorkers.isEmpty()) {
+                        NotificationHelper.stopForeground(this)
+                        stopSelfResult(latestStartId)
+                    }
                 }
             }
         }
     }
 
-    private fun handleMeasureCancel() {
-        MessageHelper.sendMsg2UI(this, AppConfig.MSG_MEASURE_CONFIG_FINISH, "0")
-        LogUtil.i(AppConfig.TAG, "CoreTestService received cancel message, cancelling ${activeWorkers.size} active workers")
-        val snapshot = ArrayList(activeWorkers)
-        snapshot.forEach { it.cancel() }
-        activeWorkers.clear()
-        NotificationHelper.stopForeground(this)
-        stopSelf()
+    private fun handleMeasureCancel(requestId: String) {
+        val cancelled = synchronized(stateLock) {
+            val matching = if (requestId.isBlank()) {
+                activeWorkers.toList()
+            } else {
+                activeWorkers.filter { it.requestId == requestId }
+            }
+            matching.forEach {
+                it.cancelled = true
+                activeWorkers.remove(it)
+            }
+            matching
+        }
+        cancelled.forEach { it.worker.cancel() }
+        if (cancelled.isNotEmpty()) {
+            // A worker that had already finished its own Finish event was removed
+            // above; don't emit a duplicate finish for the same request. A global
+            // cancel (blank requestId, e.g. the notification stop action) ends every
+            // lane, so each cancelled request gets its own finish broadcast.
+            val finishedRequests = cancelled.mapTo(LinkedHashSet()) { it.requestId }
+            finishedRequests.forEach { cancelledRequestId ->
+                MessageHelper.sendMsg2UI(
+                    this,
+                    AppConfig.MSG_MEASURE_CONFIG_FINISH,
+                    "0",
+                    cancelledRequestId,
+                    cancelled = true,
+                )
+            }
+        }
+        LogUtil.i(AppConfig.TAG, "CoreTestService cancelled request=$requestId workers=${cancelled.size}")
+        synchronized(stateLock) {
+            if (activeWorkers.isEmpty()) {
+                NotificationHelper.stopForeground(this)
+                stopSelfResult(latestStartId)
+            }
+        }
     }
 }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarHost
@@ -45,7 +46,6 @@ import com.aras.client.extension.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
-import kotlin.time.Duration.Companion.milliseconds
 
 enum class ToastType {
     NORMAL, SUCCESS, ERROR, INFO
@@ -213,16 +213,20 @@ fun AppSnackbarHost(
                 contentAlignment = Alignment.BottomCenter
             ) {
                 val glass = LocalGlassPalette.current
+                // Light Glass toasts are a near-white frosted pane, so they take the
+                // theme's dark ink instead of the stock white label.
+                val lightGlass = glass.isLiquid && !glass.isDark
+                val labelColor = if (lightGlass) MaterialTheme.colorScheme.onSurface else toastTextColor
                 Surface(
                     modifier = Modifier
                         .wrapContentWidth()
                         .widthIn(max = maxSnackbarWidth)
                         .then(
                             if (glass.isLiquid) {
-                                Modifier.liquidGlass(glass, GlassMaterial.Dark, SquircleShape(ToastCornerRadius), elevation = 12.dp)
+                                Modifier.liquidGlass(glass, GlassMaterial.Dark, RoundedCornerShape(ToastCornerRadius), elevation = 12.dp)
                             } else Modifier
                         ),
-                    shape = if (glass.isLiquid) SquircleShape(ToastCornerRadius) else RoundedCornerShape(ToastCornerRadius),
+                    shape = RoundedCornerShape(ToastCornerRadius),
                     color = if (glass.isLiquid) Color.Transparent else bgColor,
                     shadowElevation = 0.dp,
                 ) {
@@ -236,7 +240,7 @@ fun AppSnackbarHost(
                     ) {
                         Text(
                             text = data.visuals.message,
-                            color = toastTextColor,
+                            color = labelColor,
                             fontSize = 14.sp,
                             maxLines = ToastMaxLines,
                             overflow = TextOverflow.Ellipsis,
@@ -248,7 +252,7 @@ fun AppSnackbarHost(
                                 Spacer(Modifier.width(8.dp))
                                 Text(
                                     text = label,
-                                    color = Color.White,
+                                    color = if (lightGlass) glass.accent else Color.White,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier

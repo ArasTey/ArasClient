@@ -500,6 +500,46 @@ class AetherFmtTest {
     }
 
     @Test
+    fun `normalizing accepts a blank gateway and refuses one the core cannot dial`() {
+        // No gateway named: the core scans for an exit when the profile runs.
+        val scanning = AetherFmt.parse("aether://?protocol=wg#%D8%B3%D9%88%D8%B1%D8%AE")!!
+        assertNull(AetherFmt.normalize(scanning))
+        assertEquals("", AetherFmt.toUri(scanning).substringBefore('?'))
+
+        // A gateway the core would drop at connect time (host name, IPv6 without
+        // brackets, bad port) is refused instead of turning the profile into a scan.
+        val ipv6 = AetherFmt.parse("aether://[2606:4700:d1::a29f:c0d1]:928?protocol=wg#v6")!!
+        assertNull(AetherFmt.normalize(ipv6))
+        ipv6.server = "gateway.example"
+        assertEquals(AetherFmt.Problem.INVALID_PEER, AetherFmt.normalize(ipv6))
+        ipv6.server = "2606:4700:d1::a29f:c0d1"
+        ipv6.serverPort = "70000"
+        assertEquals(AetherFmt.Problem.INVALID_PEER, AetherFmt.normalize(ipv6))
+    }
+
+    @Test
+    fun `normalizing checks the two-hop gateways as a pair`() {
+        val base = AetherFmt.parse("aether://?protocol=gool#%DA%AF%D9%88%D9%84")!!
+        assertEquals("gool", base.aetherProtocol)
+
+        // Scan mode: neither hop named.
+        assertNull(AetherFmt.normalize(base))
+        // Only one hop named cannot form a tunnel.
+        base.aetherWiwOuter = "198.51.100.1:443"
+        assertEquals(AetherFmt.Problem.INVALID_HOP, AetherFmt.normalize(base))
+        // Both, each an IP with a port, and distinct.
+        base.aetherWiwInner = "198.51.100.2:443"
+        assertNull(AetherFmt.normalize(base))
+        // The same gateway on both ends loops.
+        base.aetherWiwInner = "198.51.100.1:443"
+        assertEquals(AetherFmt.Problem.SHARED_HOP, AetherFmt.normalize(base))
+        // Neither is a dialable endpoint.
+        base.aetherWiwOuter = "outer.example:443"
+        base.aetherWiwInner = "198.51.100.2:443"
+        assertEquals(AetherFmt.Problem.INVALID_HOP, AetherFmt.normalize(base))
+    }
+
+    @Test
     fun `normalizing refuses a NAT64 the core does not know`() {
         val unknown = AetherFmt.parse("aether://198.51.100.7:443?protocol=gool&ip=v4&nat64=ZZ")!!
         assertEquals(AetherFmt.Problem.INVALID_NAT64, AetherFmt.normalize(unknown))

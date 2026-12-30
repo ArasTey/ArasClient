@@ -4,12 +4,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import com.aras.client.AppConfig
 import com.aras.client.R
 import com.aras.client.dto.entities.ProfileItem
 import com.aras.client.enums.EConfigType
 import com.aras.client.extension.nullIfBlank
 import com.aras.client.extension.toastError
+import com.aras.client.ui.compose.FormSection
 import com.aras.client.ui.compose.FormTextField
 import com.aras.client.util.Utils
 
@@ -38,28 +38,30 @@ class ServerMieruActivity : BaseServerActivity() {
         ) {
             CommonBasicFields(uiState)
 
-            FormTextField(
-                stringResource(R.string.server_lab_mieru_username),
-                uiState.username,
-                { uiState.username = it }
-            )
-            FormTextField(
-                stringResource(R.string.server_lab_mieru_password),
-                uiState.password,
-                { uiState.password = it }
-            )
-            FormTextField(
-                stringResource(R.string.server_lab_local_mtu),
-                uiState.mtu,
-                { uiState.mtu = it },
-                keyboardType = KeyboardType.Number
-            )
-            FormTextField(
-                stringResource(R.string.server_lab_mieru_listen_port),
-                uiState.mieruListenPort,
-                { uiState.mieruListenPort = it },
-                keyboardType = KeyboardType.Number
-            )
+            FormSection(title = stringResource(R.string.server_section_protocol)) {
+                FormTextField(
+                    stringResource(R.string.server_lab_mieru_username),
+                    uiState.username,
+                    { uiState.username = it }
+                )
+                FormTextField(
+                    stringResource(R.string.server_lab_mieru_password),
+                    uiState.password,
+                    { uiState.password = it }
+                )
+                FormTextField(
+                    stringResource(R.string.server_lab_local_mtu),
+                    uiState.mtu,
+                    { uiState.mtu = it },
+                    keyboardType = KeyboardType.Number
+                )
+                FormTextField(
+                    stringResource(R.string.server_lab_mieru_listen_port),
+                    uiState.mieruListenPort,
+                    { uiState.mieruListenPort = it },
+                    keyboardType = KeyboardType.Number
+                )
+            }
         }
     }
 
@@ -82,7 +84,6 @@ class ServerMieruActivity : BaseServerActivity() {
         config.server = host
         config.mieruListenPort = config.mieruListenPort?.nullIfBlank()
             ?.takeIf { it.toIntOrNull() in 1..65535 }
-            ?: null
         return true
     }
 }

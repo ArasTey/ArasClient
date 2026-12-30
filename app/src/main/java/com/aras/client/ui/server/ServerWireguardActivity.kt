@@ -8,6 +8,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import com.aras.client.R
 import com.aras.client.enums.EConfigType
 import com.aras.client.ui.compose.FormTextField
+import com.aras.client.ui.compose.FormSection
 
 class ServerWireguardActivity : BaseServerActivity() {
 
@@ -29,8 +30,12 @@ class ServerWireguardActivity : BaseServerActivity() {
             onSaveClick = { saveServer(uiState) }
         ) {
             CommonBasicFields(uiState)
-            WireguardProtocolFields(uiState)
-            CommonDialModeField(uiState)
+            FormSection(title = stringResource(R.string.server_section_protocol)) {
+                WireguardProtocolFields(uiState)
+            }
+            FormSection(title = stringResource(R.string.server_section_routing)) {
+                CommonDialModeField(uiState)
+            }
 
         }
     }

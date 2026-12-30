@@ -88,9 +88,7 @@ import com.aras.client.handler.FreeSubManager
 import com.aras.client.handler.ArasExportImportManager
 import com.aras.client.handler.MmkvManager
 import com.aras.client.ui.compose.CardCornerRadius
-import com.aras.client.ui.compose.GlassMaterial
-import com.aras.client.ui.compose.SquircleShape
-import com.aras.client.ui.compose.liquidGlass
+import com.aras.client.ui.compose.matteSurface
 import com.aras.client.ui.compose.pressScale
 import com.aras.client.ui.compose.FlagIcon
 import com.aras.client.ui.compose.LocalGlassPalette
@@ -181,7 +179,9 @@ fun GroupPagerPage(
         scrollToTopTick = scrollToTopTick,
         lazyListStates = lazyListStates,
         lazyGridStates = lazyGridStates,
-        testingGuids = uiState.testingGuids,
+        // Both lanes spin their own pending cards; each lane still owns and
+        // clears only its own set in the ViewModel.
+        testingGuids = uiState.testingGuids + uiState.smartConnectGuids,
         onSelectServer = onSelectServer,
         onEditServer = onEditServer,
         onShareServer = onShareServer,
@@ -431,7 +431,9 @@ private fun ServerItemRow(
     }
     CompactServerCard {
         ServerListItem(
-            countryIso = country,
+            // Hide the previous result only while this card is being measured,
+            // so starting a lane never has to erase shared persisted results.
+            countryIso = if (isTesting) null else country,
             remarks = displayRemarks,
             statistics = if (isProtected)
                 protectedDescription
@@ -440,7 +442,7 @@ private fun ServerItemRow(
                     ?: AngConfigManager.generateDescription(profile),
             typeDescription = getProtocolDescription(profile),
             configTypeName = profile.configType.name,
-            testDelayMillis = serverCache.testDelayMillis,
+            testDelayMillis = if (isTesting) 0L else serverCache.testDelayMillis,
             isSelected = serverCache.guid == selectedGuid,
             subscriptionRemarks = subRemarks,
             doubleColumnDisplay = false,
@@ -490,7 +492,7 @@ private fun ServerItemColumn(
     }
     CompactServerCard {
         ServerListItem(
-            countryIso = country,
+            countryIso = if (isTesting) null else country,
             remarks = displayRemarks,
             statistics = if (isProtected)
                 stringResource(R.string.protected_config_hidden)
@@ -498,7 +500,7 @@ private fun ServerItemColumn(
                 profile.description.nullIfBlank() ?: AngConfigManager.generateDescription(profile),
             typeDescription = getProtocolDescription(profile),
             configTypeName = profile.configType.name,
-            testDelayMillis = serverCache.testDelayMillis,
+            testDelayMillis = if (isTesting) 0L else serverCache.testDelayMillis,
             isSelected = serverCache.guid == selectedGuid,
             subscriptionRemarks = subRemarks,
             doubleColumnDisplay = doubleColumnDisplay,
@@ -671,14 +673,11 @@ private fun ServerCardRow(
     val palette = LocalGlassPalette.current
     val isTv = LocalTvMode.current
     val liquid = palette.isLiquid
-    // Glass keeps the liquid shader's squircle path but uses the same corner
-    // radius as the normal card, with smoothing off so the geometry matches it.
-    val cardShape = if (liquid) {
-        SquircleShape(CardCornerRadius, smoothing = 0f)
-    } else {
-        RoundedCornerShape(CardCornerRadius)
-    }
-    val chipShape = if (liquid) RoundedCornerShape(999.dp) else RoundedCornerShape(6.dp)
+    // Native glass content surface: a plain matte panel (fill + hairline ring
+    // + soft navy shadow), never a second blur layer, with the same corners as
+    // the classic card.
+    val cardShape = RoundedCornerShape(CardCornerRadius)
+    val chipShape = RoundedCornerShape(6.dp)
     val cardBrush = if (isSelected) {
         SolidColor(palette.selectedTop)
     } else {
@@ -694,9 +693,9 @@ private fun ServerCardRow(
     )
     val interactionSource = remember { MutableInteractionSource() }
     val pingColor = smartPingColor(testDelayMillis, palette)
-    // `isTesting` is now this card's own round, so a neighbour that has never been
-    // measured keeps its gauge instead of pulsing along.
-    val pinging = isTesting && testDelayMillis == 0L
+    // `isTesting` is this card's pending state in either test lane; it pulses
+    // for the whole probe even when the card still shows an older delay.
+    val pinging = isTesting
     // An aether card names its tunnel and its exit, not just the protocol, so
     // its chip takes the warm accent that marks the tunnels apart.
     val typeTint = if (configTypeName == EConfigType.AETHER.name) palette.amber else palette.accent
@@ -724,13 +723,11 @@ private fun ServerCardRow(
                 if (liquid) {
                     Modifier
                         .pressScale(interactionSource, 0.975f)
-                        .liquidGlass(
+                        .matteSurface(
                             palette = palette,
-                            material = GlassMaterial.Regular,
                             shape = cardShape,
                             selected = isSelected,
-                            selection = selection,
-                            elevation = 3.dp + 6.dp * selection,
+                            elevation = 6.dp + 6.dp * selection,
                         )
                 } else {
                     Modifier.clip(cardShape).background(cardBrush)
@@ -743,10 +740,10 @@ private fun ServerCardRow(
             // chip row and the gauge share a bottom line.
             .then(if (doubleColumnDisplay) Modifier.height(IntrinsicSize.Max) else Modifier)
             .padding(
-                start = if (palette.isLiquid) 16.dp else 10.dp,
-                end = if (palette.isLiquid) 10.dp else 6.dp,
-                top = if (palette.isLiquid) 13.dp else 10.dp,
-                bottom = if (palette.isLiquid) 13.dp else 10.dp,
+                start = if (palette.isLiquid) 14.dp else 10.dp,
+                end = if (palette.isLiquid) 8.dp else 6.dp,
+                top = if (palette.isLiquid) 12.dp else 10.dp,
+                bottom = if (palette.isLiquid) 12.dp else 10.dp,
             ),
         // The two-column card stacks ⋮ / flag / gauge down its right edge, so its
         // columns must start at the same top line; the wide card centers instead.
@@ -833,11 +830,22 @@ private fun ServerCardRow(
                             CircularActionIcon(R.drawable.ic_more_vert_24dp, stringResource(R.string.acc_more), onMore)
                         }
                     } else {
+                        val quiet = MaterialTheme.colorScheme.onSurfaceVariant
                         if (!isProtected) {
-                            CircularActionIcon(R.drawable.ic_share_24dp, stringResource(R.string.title_configuration_share), onShare)
-                            CircularActionIcon(R.drawable.ic_edit_24dp, stringResource(R.string.acc_edit), onEdit)
+                            CircularActionIcon(R.drawable.ic_share_24dp, stringResource(R.string.title_configuration_share), onShare, tint = quiet)
+                            CircularActionIcon(
+                                R.drawable.ic_edit_24dp,
+                                stringResource(R.string.acc_edit),
+                                onEdit,
+                                tint = if (liquid) palette.accent else quiet
+                            )
                         }
-                        CircularActionIcon(R.drawable.ic_delete_24dp, stringResource(R.string.acc_delete), onRemove)
+                        CircularActionIcon(
+                            R.drawable.ic_delete_24dp,
+                            stringResource(R.string.acc_delete),
+                            onRemove,
+                            tint = if (liquid) palette.danger else quiet
+                        )
                     }
                 }
                 if (doubleColumnDisplay) {
@@ -920,11 +928,19 @@ private fun ProtocolChipRow(
     modifier: Modifier = Modifier,
 ) {
     val labelStyle = MaterialTheme.typography.labelSmall
+    val palette = LocalGlassPalette.current
     val baseFontSize = labelStyle.fontSize.value
-    val hPad = if (liquid) 9.dp else 7.dp
-    val vPad = if (liquid) 3.dp else 2.dp
-    val gap = 6.dp
-    val chipAlpha = if (liquid) 0.17f else 0.13f
+    val hPad = if (liquid) 8.dp else 7.dp
+    val vPad = if (liquid) 2.5.dp else 2.dp
+    val gap = 5.dp
+    val chipAlpha = if (liquid) (if (palette.isDark) 0.16f else 0.10f) else 0.13f
+    val protoInk = if (liquid && typeTint == palette.accent) palette.chipText else typeTint
+    val pingInk = if (liquid) {
+        when {
+            pingColor == palette.pingGood -> if (palette.isDark) Color(0xFF7FE9B6) else Color(0xFF0D8A45)
+            else -> pingColor
+        }
+    } else pingColor
     val measurer = rememberTextMeasurer()
     var rowWidthPx by remember { mutableStateOf(0) }
 
@@ -991,7 +1007,7 @@ private fun ProtocolChipRow(
             Text(
                 text = typeDescription,
                 style = scaledStyle,
-                color = typeTint,
+                color = protoInk,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
@@ -1005,13 +1021,13 @@ private fun ProtocolChipRow(
                 Text(
                     text = testResult,
                     style = labelStyle,
-                    color = pingColor,
+                    color = pingInk,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Clip,
                     modifier = Modifier
                         .clip(chipShape)
-                        .background(pingColor.copy(alpha = chipAlpha))
+                        .background(pingColor.copy(alpha = if (liquid) (if (palette.isDark) 0.13f else 0.10f) else chipAlpha))
                         .padding(horizontal = hPad, vertical = vPad)
                 )
             }

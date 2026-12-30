@@ -887,16 +887,15 @@ object AngConfigManager {
      */
     fun generateDescription(profile: ProfileItem): String {
         // Hide xxx:xxx:***/xxx.xxx.xxx.***
-        val server = profile.server
+        // A profile may name a port with no host at all (an Aether profile left to
+        // scan for an exit); an empty address would otherwise print as ".***".
+        val server = profile.server?.takeIf { it.isNotBlank() } ?: return ""
         val port = profile.serverPort
-        if (server.isNullOrBlank() && port.isNullOrBlank()) return ""
 
-        val addrPart = server?.let {
-            if (it.contains(":"))
-                it.split(":").take(2).joinToString(":", postfix = ":***")
-            else
-                it.split('.').dropLast(1).joinToString(".", postfix = ".***")
-        } ?: ""
+        val addrPart = if (server.contains(":"))
+            server.split(":").take(2).joinToString(":", postfix = ":***")
+        else
+            server.split('.').dropLast(1).joinToString(".", postfix = ".***")
 
         return "$addrPart : ${port ?: ""}"
     }

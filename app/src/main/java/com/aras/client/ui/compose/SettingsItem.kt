@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.aras.client.R
@@ -52,30 +53,37 @@ fun CollapsiblePreferenceGroupHeader(
     title: String,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** True when the header already sits inside a card, so Glass draws no second pane. */
+    embedded: Boolean = false,
 ) {
     val palette = LocalGlassPalette.current
     val liquid = palette.isLiquid
     val rowShape = remember { RoundedCornerShape(16.dp) }
     val interactionSource = remember { MutableInteractionSource() }
     val headerColor = if (liquid) palette.accent else MaterialTheme.colorScheme.secondary
+    val ownPane = liquid && !embedded
     Row(
         modifier = modifier
             .fillMaxWidth()
             .padding(
-                horizontal = if (liquid) 12.dp else 0.dp,
-                vertical = if (liquid) 3.dp else 0.dp,
+                horizontal = if (ownPane) 12.dp else 0.dp,
+                vertical = if (ownPane) 3.dp else 0.dp,
             )
             .then(
-                if (liquid) {
+                if (ownPane) {
                     Modifier
                         .pressScale(interactionSource, 0.99f)
-                        .liquidGlass(palette, GlassMaterial.Soft, rowShape, elevation = 1.dp)
+                        .matteSurface(palette, rowShape, elevation = 4.dp)
                         .clickable(interactionSource = interactionSource, onClick = { onExpandedChange(!expanded) })
                         .padding(horizontal = 16.dp, vertical = 12.dp)
                 } else {
                     Modifier
-                        .clickable { onExpandedChange(!expanded) }
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = null,
+                            onClick = { onExpandedChange(!expanded) },
+                        )
                         .padding(horizontal = 16.dp, vertical = 12.dp)
                 }
             ),
@@ -115,17 +123,17 @@ private fun SettingsItemRow(
 
     val palette = LocalGlassPalette.current
     val liquid = palette.isLiquid
-    val rowShape = remember { SquircleShape(18.dp) }
+    val rowShape = remember { RoundedCornerShape(18.dp) }
     val interactionSource = remember { MutableInteractionSource() }
 
     val base = modifier
         .fillMaxWidth()
         .padding(horizontal = if (liquid) 12.dp else 8.dp, vertical = 4.dp)
-        .tvFocusRing(if (liquid) rowShape else RoundedCornerShape(14.dp), width = 2.dp)
+        .tvFocusRing(rowShape, width = 2.dp)
     val surface = if (liquid) {
         base
             .pressScale(interactionSource, 0.985f)
-            .liquidGlass(palette, GlassMaterial.Regular, rowShape, elevation = 2.dp)
+            .matteSurface(palette, rowShape, elevation = 5.dp)
             .then(
                 if (onClick != null) {
                     Modifier.clickable(
@@ -216,7 +224,11 @@ fun SettingsEditItem(
                 InputField(
                     label = title,
                     value = text,
-                    visualTransformation = VisualTransformation.None
+                    visualTransformation = if (isPassword) {
+                        PasswordVisualTransformation()
+                    } else {
+                        VisualTransformation.None
+                    }
                 )
             ),
             onFieldChange = { _, v -> text = v },

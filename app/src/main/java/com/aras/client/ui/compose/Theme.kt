@@ -21,15 +21,18 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.Font
 import com.aras.client.R
 import androidx.compose.material3.Typography
@@ -125,72 +128,72 @@ private val DarkColor = darkColorScheme(
 // #EEF2F8 light). Surfaces stay in the same family so anything not drawn as a
 // glass pane still sits calmly on the canvas.
 private val GlassDarkColor = darkColorScheme(
-    primary = Color(0xFF2BA9F5), // Liquid Azure
-    onPrimary = Color(0xFF04253D), // Deep Navy
-    primaryContainer = Color(0xFF15406B), // Deep Blue
+    primary = Color(0xFF5AAEFF), // Ink Azure
+    onPrimary = Color(0xFF041A33), // Deep Navy
+    primaryContainer = Color(0xFF12365C), // Deep Blue
     onPrimaryContainer = Color(0xFFD3E9FB), // Pale Blue
-    secondary = Color(0xFF7FC8F2), // Light Sky
+    secondary = Color(0xFF93C8FF), // Ice Sky
     onSecondary = Color(0xFF04253D), // Deep Navy
     secondaryContainer = Color(0xFF10344F), // Deep Sky
     onSecondaryContainer = Color(0xFFD8EFFC), // Pale Sky
-    tertiary = Color(0xFFF3C969), // Amber
+    tertiary = Color(0xFFFFC24B), // Amber
     onTertiary = Color(0xFF3A2A05), // Deep Amber Ink
     tertiaryContainer = Color(0xFF463616), // Dark Amber
     onTertiaryContainer = Color(0xFFFFE7B0), // Pale Amber
-    error = Color(0xFFFFB4AB), // Light Red
-    errorContainer = Color(0xFF93000A), // Dark Red
-    onError = Color(0xFF690005), // Deep Red
+    error = Color(0xFFFF6B6B), // Signal Red
+    errorContainer = Color(0xFF5C1414), // Dark Red
+    onError = Color(0xFF3A0505), // Deep Red
     onErrorContainer = Color(0xFFFFDAD6), // Light Red
     background = GlassCanvas,
-    onBackground = Color(0xFFF3F4F8), // Cool White
-    surface = Color(0xFF11131F), // Ink Navy
-    onSurface = Color(0xFFF3F4F8), // Cool White
-    surfaceVariant = Color(0xFF1E2132), // Raised Navy
-    onSurfaceVariant = Color(0xFFC7C9D4), // Cool Light Gray
-    outline = Color(0xFF9A9CAB), // Cool Gray
-    outlineVariant = Color(0xFF2A2D40), // Navy Hairline
-    inverseSurface = Color(0xFFF3F4F8), // Cool White
-    inverseOnSurface = Color(0xFF10111F), // Ink Navy
-    inversePrimary = Color(0xFF0284C7), // Aras Blue
-    scrim = Color(0xFF05060D), // Near Black
-    surfaceTint = Color(0xFF2BA9F5), // Liquid Azure
-    surfaceContainerLowest = Color(0xFF0C0E1C), // Canvas Ink
-    surfaceContainerLow = Color(0xFF121422), // Ink Navy
-    surfaceContainer = Color(0xFF161929), // Navy
-    surfaceContainerHigh = Color(0xFF1C1F30), // Raised Navy
-    surfaceContainerHighest = Color(0xFF23273A), // High Navy
+    onBackground = Color(0xFFF2F5FA), // Porcelain White
+    surface = Color(0xFF0E1320), // Ink Navy
+    onSurface = Color(0xFFF2F5FA), // Porcelain White
+    surfaceVariant = Color(0xFF1A2030), // Raised Navy
+    onSurfaceVariant = Color(0xFFC3CAD9), // Cool Light Gray
+    outline = Color(0xFF8E97AD), // Cool Gray
+    outlineVariant = Color(0xFF232A3B), // Navy Hairline
+    inverseSurface = Color(0xFFF2F5FA), // Porcelain White
+    inverseOnSurface = Color(0xFF0D111C), // Ink Navy
+    inversePrimary = Color(0xFF0A7CFF), // Aras Blue
+    scrim = Color(0xFF03050C), // Near Black
+    surfaceTint = Color(0xFF5AAEFF), // Ink Azure
+    surfaceContainerLowest = Color(0xFF090D17), // Canvas Ink
+    surfaceContainerLow = Color(0xFF0E1320), // Ink Navy
+    surfaceContainer = Color(0xFF131928), // Navy
+    surfaceContainerHigh = Color(0xFF192032), // Raised Navy
+    surfaceContainerHighest = Color(0xFF20283C), // High Navy
 )
 
 private val GlassLightColor = lightColorScheme(
-    primary = Color(0xFF0B7FD1),
+    primary = Color(0xFF0A7CFF),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFD3E9FB),
-    onPrimaryContainer = Color(0xFF04253D),
-    secondary = Color(0xFF2D8FD6),
+    primaryContainer = Color(0xFFD6E8FF),
+    onPrimaryContainer = Color(0xFF041A33),
+    secondary = Color(0xFF0A6BE8),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFD8EFFC),
-    onSecondaryContainer = Color(0xFF082B3A),
-    tertiary = Color(0xFF8A5B00),
+    secondaryContainer = Color(0xFFD8E9FF),
+    onSecondaryContainer = Color(0xFF06213F),
+    tertiary = Color(0xFFD9880A),
     onTertiary = Color(0xFFFFFFFF),
     tertiaryContainer = Color(0xFFFFE7B0),
     onTertiaryContainer = Color(0xFF3A2A05),
-    error = Color(0xFFBA1A1A),
+    error = Color(0xFFC62828),
     errorContainer = Color(0xFFFFDAD6),
     onError = Color(0xFFFFFFFF),
     onErrorContainer = Color(0xFF410002),
     background = LightLiquidGlassPalette.canvas,
-    onBackground = Color(0xFF141826),
-    surface = Color(0xFFF8FAFD),
-    onSurface = Color(0xFF141826),
-    surfaceVariant = Color(0xFFE2E8F2),
-    onSurfaceVariant = Color(0xFF3F4A5C),
-    outline = Color(0xFF6B7688),
+    onBackground = Color(0xFF0D1628),
+    surface = Color(0xFFF7F9FC),
+    onSurface = Color(0xFF0D1628),
+    surfaceVariant = Color(0xFFE3E8F1),
+    onSurfaceVariant = Color(0xFF3D4759),
+    outline = Color(0xFF5D6879),
     outlineVariant = Color(0xFFD3DBE7),
-    inverseSurface = Color(0xFF1A1E2C),
-    inverseOnSurface = Color(0xFFF3F4F8),
-    inversePrimary = Color(0xFF8FD0FF),
-    scrim = Color(0xFF000000),
-    surfaceTint = Color(0xFF0B7FD1),
+    inverseSurface = Color(0xFF131A2A),
+    inverseOnSurface = Color(0xFFF2F5FA),
+    inversePrimary = Color(0xFF93C8FF),
+    scrim = Color(0xFF0F192D),
+    surfaceTint = Color(0xFF0A7CFF),
     surfaceContainerLowest = Color(0xFFFFFFFF),
     surfaceContainerLow = Color(0xFFF4F7FB),
     surfaceContainer = Color(0xFFEDF1F7),
@@ -743,9 +746,32 @@ fun AppTheme(
         else baseDensity.density,
         fontScale = baseDensity.fontScale.coerceIn(1f, 1.15f)
     )
-    // Glass mode gets the solid-canvas liquid-glass palette; the other themes
-    // keep the glass top bar and group rail on their own light or dark tokens.
+    // Glass mode gets the liquid-glass palette over the shared wallpaper; the
+    // other themes keep the glass top bar and group rail on their own tokens.
     val glassPalette = animateGlassPalette(resolved.glassPalette)
+    val liquid = glassPalette.isLiquid
+    // The custom background colour tints the glass wallpaper itself; stock wallpapers
+    // stay untouched for every other appearance.
+    val glassTint = if (liquid && state.appearance == ThemeAppearance.CUSTOM) {
+        state.customBackground
+    } else {
+        Color.Unspecified
+    }
+    var rootSize by remember { mutableStateOf(IntSize.Zero) }
+    val liquidBackdrop = remember(liquid, glassPalette.isDark, rootSize, glassTint) {
+        LiquidBackdropSpec(
+            dark = glassPalette.isDark,
+            rootWidth = rootSize.width,
+            rootHeight = rootSize.height,
+            tint = if (liquid) glassTint else Color.Unspecified,
+        )
+    }
+    // In Glass mode Scaffolds and screens stay transparent so the wallpaper is
+    // visible behind every pane. ThemePicker draws its previews from the
+    // resolved scheme, not this transparent-background copy.
+    val materialColorScheme = remember(colorScheme, liquid) {
+        if (liquid) colorScheme.copy(background = Color.Transparent) else colorScheme
+    }
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -763,20 +789,23 @@ fun AppTheme(
         LocalDarkTheme provides darkTheme,
         LocalTvMode provides isTv,
         LocalGlassPalette provides glassPalette,
+        LocalLiquidBackdrop provides liquidBackdrop,
         LocalAppSnackbar provides snackbarController,
         LocalDensity provides cappedDensity
     ) {
         MaterialTheme(
-            colorScheme = colorScheme,
+            colorScheme = materialColorScheme,
             typography = AppTypography
         ) {
-            // One flat canvas under every screen: the Glass canvas in Glass mode,
-            // the theme background elsewhere. Nothing is layered on top of it.
+            // Glass mode paints its shared liquid wallpaper behind every screen;
+            // other themes keep one flat theme-colour canvas.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(colorScheme.background)
+                    .onSizeChanged { rootSize = it }
+                    .background(if (liquid) glassPalette.canvas else colorScheme.background)
             ) {
+                if (liquid) LiquidWallpaper(Modifier.fillMaxSize())
                 AppSnackbarBridge(controller = snackbarController)
                 // TV panels overscan: keep every control inside the safe centre.
                 Box(

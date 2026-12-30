@@ -335,7 +335,8 @@ class ServerUiState(
             password = password,
             method = when {
                 isVmess || isShadowsocks -> method
-                isVless -> encryption
+                // VLESS requires an explicit value; the editor's blank default means "none".
+                isVless -> encryption.trim().ifEmpty { "none" }
                 else -> null
             },
             flow = if (isVless) flow else null,
@@ -571,7 +572,8 @@ class ServerUiState(
                 password = initialConfig.password ?: "",
                 method = initialConfig.method ?: "",
                 flow = initialConfig.flow ?: "",
-                encryption = initialConfig.method ?: "",
+                encryption = initialConfig.method?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: if (initialConfig.configType == EConfigType.VLESS) "none" else "",
                 username = initialConfig.username ?: "",
                 secretKey = initialConfig.secretKey ?: "",
                 publicKey = initialConfig.publicKey ?: "",

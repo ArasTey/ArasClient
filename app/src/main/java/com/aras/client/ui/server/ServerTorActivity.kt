@@ -11,6 +11,7 @@ import com.aras.client.enums.EConfigType
 import com.aras.client.fmt.CarrierFmt
 import com.aras.client.ui.compose.CarrierPortField
 import com.aras.client.ui.compose.FormDropdownField
+import com.aras.client.ui.compose.FormSection
 import com.aras.client.ui.compose.FormNoteText
 import com.aras.client.ui.compose.FormTextField
 
@@ -45,6 +46,7 @@ class ServerTorActivity : BaseServerActivity() {
                 saveServer(uiState)
             }
         ) {
+            FormSection(title = stringResource(R.string.server_section_connection)) {
             FormTextField(
                 stringResource(R.string.server_lab_remarks),
                 uiState.remarks,
@@ -80,6 +82,7 @@ class ServerTorActivity : BaseServerActivity() {
                 text = stringResource(R.string.server_lab_tor_note),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             )
+            }
         }
     }
 

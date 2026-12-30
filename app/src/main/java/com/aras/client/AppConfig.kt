@@ -201,7 +201,16 @@ object AppConfig {
     const val PING_MODE_STANDARD = "standard"
     const val PING_MODE_FAST = "fast"
     const val DEFAULT_PING_MODE = PING_MODE_STANDARD
+    /** Fast-mode budget: a TCP pre-check plus one native batch delay. */
     const val PING_TIMEOUT_MS = 5000L
+    /**
+     * Standard mode must not cut off a native call before it finishes: the native
+     * delay probe allows 12 s, and the `...WithInfo` call follows it with a 15 s
+     * egress lookup. A shorter Kotlin deadline discards a delay that was already
+     * measured and reports a working profile as "-".
+     */
+    const val STANDARD_DELAY_TIMEOUT_MS = 14_000L
+    const val STANDARD_PING_TIMEOUT_MS = 30_000L
     const val OBSERVATORY_LEAST_PING_INTERVAL = "5s"
     const val OBSERVATORY_LEAST_PING_INTERVAL_OLD_DEFAULT = "3m"
     const val OBSERVATORY_LEAST_LOAD_INTERVAL = "5m"
@@ -213,7 +222,7 @@ object AppConfig {
     const val IP_API_URL = "https://api.ip.sb/geoip"
 
     /** DNS server addresses. */
-    const val DNS_PROXY = "https://cloudflare-dns.com/dns-query"
+    const val DNS_PROXY = "https://1.1.1.1/dns-query"
     const val DNS_DIRECT = "223.5.5.5"
     const val DNS_VPN = "1.1.1.1"
     const val GEOSITE_PRIVATE = "geosite:private"
@@ -235,7 +244,7 @@ object AppConfig {
      */
     const val PSIPHON_SERVERS_DAT = "psiphon_servers.dat"
     const val PSIPHON_SERVERS_STAMP = "psiphon_servers.stamp"
-    const val PSIPHON_SERVERS_URL = "https://s3.amazonaws.com//psiphon/web/mjr4-p23r-puwl/server_list_compressed"
+    const val PSIPHON_SERVERS_URL = "https://s3.dualstack.us-east-1.amazonaws.com/psiphon/web/mjr4-p23r-puwl/server_list_compressed"
 
     /** Ports and addresses for various services. */
     const val PORT_LOCAL_DNS = "10853"
@@ -355,6 +364,7 @@ object AppConfig {
     const val ROOT_V6_PRE_CHAIN = "CORE6_PRE" // ip6tables mangle/PREROUTING chain: mark forwarded clients' IPv6 into the tun
     const val ROOT_DNS_OUT_CHAIN = "CORE_DNS_OUT" // nat OUTPUT chain: DNAT the device's own DNS away from private resolvers
     const val ROOT_LAN_DNS = "1.1.1.1"          // fallback resolver for tethered clients when no plain-IPv4 DNS is configured
+    const val ROOT_LAN_DNS_V6 = "2606:4700:4700::1111" // IPv6 counterpart: ip6tables DNAT only accepts an IPv6 target
     const val ROOT_OOM_SCORE = "-1000"          // oom_score_adj that makes the LMK never kill us
 
     /** hev-sock5-tunnel read-write-timeout value */

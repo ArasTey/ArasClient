@@ -41,8 +41,21 @@ open class FmtBase {
      * @return a map of query parameters
      */
     fun getQueryParam(uri: URI): Map<String, String> {
-        return uri.rawQuery.split("&")
-            .associate { it.split("=").let { (k, v) -> k to Utils.decodeURIComponent(v) } }
+        val rawQuery = uri.rawQuery
+        if (rawQuery.isNullOrEmpty()) return emptyMap()
+        return rawQuery.split("&")
+            .filter { it.isNotEmpty() }
+            .associate { part ->
+                val separator = part.indexOf('=')
+                if (separator < 0) {
+                    // A bare flag such as `?insecure` is still a parameter with an empty value.
+                    part to ""
+                } else {
+                    // Keep every '=' after the first in the value: base64 / ECH values end in padding.
+                    part.substring(0, separator) to
+                        Utils.decodeURIComponent(part.substring(separator + 1))
+                }
+            }
     }
 
     /**
@@ -105,10 +118,11 @@ open class FmtBase {
         }
         // Support multiple possible query keys for allowInsecure like the C# implementation
         val allowInsecureKeys = arrayOf("insecure", "allowInsecure", "allow_insecure")
-        config.insecure = when {
-            allowInsecureKeys.any { queryParam[it] == "1" } -> true
-            allowInsecureKeys.any { queryParam[it] == "0" } -> false
-            else -> false
+        config.insecure = allowInsecureKeys.any { key ->
+            when (queryParam[key]?.lowercase()) {
+                "1", "true", "yes" -> true
+                else -> false
+            }
         }
         config.sni = queryParam["sni"]
         config.fingerPrint = queryParam["fp"]

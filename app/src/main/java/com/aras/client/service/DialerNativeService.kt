@@ -63,7 +63,6 @@ class DialerNativeService : IDialerService {
         private val TOKEN_REGEX = Regex("""/websocket\?token=([^"'\s]+)""")
         private val METHODS_WITHOUT_BODY = setOf("GET", "HEAD")
         private val HEADERS_BLACKLIST = hashSetOf(
-            // AI suggest:
             "host",
             "content-length",
             "transfer-encoding",
@@ -709,7 +708,6 @@ class DialerNativeService : IDialerService {
     ) {
         data class Extra(
             val headers: Map<String, String> = emptyMap(),
-            // val cookies: Map<String, String> = emptyMap(),
             val protocols: List<String> = emptyList(),
             val referrer: String? = null
         )
@@ -725,7 +723,6 @@ class DialerNativeService : IDialerService {
                     val streamResponse = root.optBoolean("streamResponse", false)
                     val extraObject = root.optJSONObject("extra")
                     val headers = extraObject.optStringMap("headers")
-                    // val cookies = extraObject.optStringMap("cookies")
                     val referrer = extraObject?.optString("referrer")?.takeIf { it.isNotBlank() }
                     val protocols = extraObject.optProtocols()
 
@@ -735,7 +732,6 @@ class DialerNativeService : IDialerService {
                         streamResponse = streamResponse,
                         extra = Extra(
                             headers = headers,
-                            // cookies = cookies,
                             protocols = protocols,
                             referrer = referrer
                         )

@@ -543,4 +543,17 @@
     <string name="server_obfs_type">نوع موبهم سازی</string>
     <string name="server_lab_min_packet_size">حداقل اندازه بسته (اختیاری، پیش‌فرض 512)</string>
     <string name="server_lab_max_packet_size">حداکثر اندازه بسته (اختیاری، پیش‌فرض 1200)</string>
+    <string name="aether_key_prompt_title">دریافت کلید WARP؟</string>
+    <string name="aether_key_prompt_message">این پروفایل Aether هنوز کلید WARP ندارد. همین حالا دریافت شود؟ ثبت کلید با API کلادفلر ارتباط می‌گیرد و به اینترنت نیاز دارد.</string>
+    <string name="aether_key_prompt_working_title">دریافت کلید WARP</string>
+    <string name="aether_key_prompt_working_message">در حال ثبت کلید جدید در کلادفلر. این کار تا دو دقیقه طول می‌کشد.</string>
+    <string name="aether_key_prompt_approve">تأیید</string>
+    <string name="aether_key_prompt_reject">رد</string>
+    <string name="custom_editor_lines">%1$d خط</string>
+    <string name="server_section_basic">سرور</string>
+    <string name="server_section_protocol">پروتکل</string>
+    <string name="server_section_security">امنیت جریان</string>
+    <string name="server_section_routing">مسیریابی</string>
+    <string name="server_section_connection">اتصال</string>
+    <string name="server_section_certificate">گواهی‌نامه</string>
 </resources>

@@ -11,6 +11,7 @@ import com.aras.client.enums.EConfigType
 import com.aras.client.extension.toast
 import com.aras.client.ui.compose.FormDropdownField
 import com.aras.client.ui.compose.FormTextField
+import com.aras.client.ui.compose.FormSection
 
 class ServerVlessActivity : BaseServerActivity() {
 
@@ -34,7 +35,9 @@ class ServerVlessActivity : BaseServerActivity() {
             onSaveClick = { saveServer(uiState) }
         ) {
             CommonBasicFields(uiState)
-            VlessProtocolFields(uiState, flowOptions)
+            FormSection(title = stringResource(R.string.server_section_protocol)) {
+                VlessProtocolFields(uiState, flowOptions)
+            }
             CommonNetworkFields(uiState, options)
             CommonStreamSecurityFields(
                 state = uiState,

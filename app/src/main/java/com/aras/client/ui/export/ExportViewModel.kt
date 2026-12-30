@@ -164,6 +164,11 @@ class ExportViewModel : ViewModel() {
         return true
     }
 
+    /** Clears the busy state when the system file picker is dismissed without a location. */
+    fun cancelExport() {
+        _state.update { it.copy(isBusy = false) }
+    }
+
     /** Writes the container to the picked location; must run after startExport. */
     fun writeTo(context: Context, uri: Uri) {
         val s = _state.value

@@ -3,6 +3,7 @@ package com.aras.client.ui.main
 import com.aras.client.dto.ConnectionTestResult
 import com.aras.client.dto.GroupMapItem
 import com.aras.client.dto.LocateTarget
+import com.aras.client.dto.entities.ServersCache
 
 /** Locale-neutral state formatted only when it reaches the main UI. */
 sealed interface MainStatus {
@@ -11,6 +12,22 @@ sealed interface MainStatus {
     data object Testing : MainStatus
     data class TestProgress(val progress: String) : MainStatus
     data class ConnectionTest(val result: ConnectionTestResult) : MainStatus
+}
+
+/**
+ * While no session is active the selected server must live in the visible group;
+ * otherwise the connect button would launch a server from another tab with no
+ * card highlighted. Returns the guid to select, or null when nothing changes.
+ */
+internal fun selectionForVisibleGroup(
+    selectedGuid: String?,
+    servers: List<ServersCache>,
+    isRunning: Boolean,
+    isConnecting: Boolean,
+): String? {
+    if (isRunning || isConnecting || servers.isEmpty()) return null
+    if (selectedGuid != null && servers.any { it.guid == selectedGuid }) return null
+    return servers.first().guid
 }
 
 /**
@@ -25,13 +42,18 @@ data class MainUiState(
     // Long tunnels (Tor) need this: without a visible sign of work the app reads as
     // hung, and tapping again was the only feedback the user could get.
     val isConnecting: Boolean = false,
+    // Real Delay lane (manual delay tests: subscription gauge, batch/TCPing and
+    // single-card probes). Smart Connect owns its own fields below, so neither
+    // lane can overwrite the other's spinner, progress or completion state.
     val isTesting: Boolean = false,
-    // Which configs the running round measures. A card must not pulse just because
-    // a test happens to be running elsewhere; only its own round counts.
     val testingGuids: Set<String> = emptySet(),
-    // Subscription whose gauge started the running round; its bar shows the stop
-    // icon while the round lives. Solo card pings never set it — no bar owns them.
+    // Subscription whose gauge started the running Real Delay batch; its bar shows
+    // the stop icon while that batch lives. Solo card pings never set it.
     val pingTargetGroupId: String = "",
+    // Smart Connect lane (selection for connection), independent from Real Delay.
+    val isSmartConnecting: Boolean = false,
+    val smartConnectGuids: Set<String> = emptySet(),
+    val smartConnectProgress: String? = null,
     val status: MainStatus = MainStatus.Disconnected,
     // Presentation only: hiding a message must not change connection or test state.
     val statusMessageVisible: Boolean = false,
@@ -54,6 +76,17 @@ internal fun MainUiState.withoutServerStatusMessage(): MainUiState = copy(
         if (isRunning) MainStatus.Connected else MainStatus.Disconnected
     } else status
 )
+
+/**
+ * Presentation-only merge of the two independent test lanes. Real Delay owns
+ * `status`; Smart Connect only supplies a testing label while no Real Delay
+ * status is active. Stored state stays separate.
+ */
+internal fun MainUiState.effectiveStatus(): MainStatus = when {
+    status is MainStatus.Testing || status is MainStatus.TestProgress -> status
+    isSmartConnecting -> smartConnectProgress?.let { MainStatus.TestProgress(it) } ?: MainStatus.Testing
+    else -> status
+}
 
 internal data class MainBarText(
     val title: String,
@@ -89,7 +122,7 @@ internal fun mainBarText(
     val country = egressCountryName.takeIf { it.isNotBlank() }.orEmpty()
     val ip = state.egressIp?.takeIf { it.isNotBlank() }.orEmpty()
     val egress = country.isNotEmpty() || ip.isNotEmpty()
-    return when (state.status) {
+    return when (val effectiveStatus = state.effectiveStatus()) {
         MainStatus.Connected -> MainBarText(
             connectedTitle,
             when {
@@ -110,7 +143,7 @@ internal fun mainBarText(
         } else {
             MainBarText(
                 formattedStatus,
-                if (state.statusMessageVisible) state.status.result.ipAddress.orEmpty() else ""
+                if (state.statusMessageVisible) effectiveStatus.result.ipAddress.orEmpty() else ""
             )
         }
         else -> MainBarText(formattedStatus, "")
@@ -125,7 +158,10 @@ sealed interface MainAction {
     data object RefreshGroups : MainAction
     data object ToggleService : MainAction
     data object TestCurrentServer : MainAction
+    /** TCPing every config in the current (optionally search-scoped) group. */
     data object TestAllServers : MainAction
+    /** Full Real Delay measurement for the current (optionally search-scoped) group. */
+    data object TestRealAllServers : MainAction
     data object PingSelectedSubscription : MainAction
     data object CancelTesting : MainAction
     data object RemoveAllServers : MainAction

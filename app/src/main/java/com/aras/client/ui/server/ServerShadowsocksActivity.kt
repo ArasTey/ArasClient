@@ -10,6 +10,7 @@ import com.aras.client.dto.entities.ProfileItem
 import com.aras.client.enums.EConfigType
 import com.aras.client.ui.compose.FormDropdownField
 import com.aras.client.ui.compose.FormTextField
+import com.aras.client.ui.compose.FormSection
 
 class ServerShadowsocksActivity : BaseServerActivity() {
 
@@ -33,7 +34,9 @@ class ServerShadowsocksActivity : BaseServerActivity() {
             onSaveClick = { saveServer(uiState) }
         ) {
             CommonBasicFields(uiState)
-            ShadowsocksProtocolFields(uiState, securityOptions)
+            FormSection(title = stringResource(R.string.server_section_protocol)) {
+                ShadowsocksProtocolFields(uiState, securityOptions)
+            }
             CommonNetworkFields(uiState, options)
             CommonStreamSecurityFields(
                 state = uiState,

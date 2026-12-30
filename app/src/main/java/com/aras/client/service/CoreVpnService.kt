@@ -211,7 +211,7 @@ class CoreVpnService : VpnService(), ServiceControl {
 
         if (configureVpnService() != true) {
             LogUtil.e(AppConfig.TAG, "StartCore-VPN: Configuration failed")
-            return "VPN interface could not be configured"
+            return lastStartError ?: "VPN interface could not be configured"
         }
 
         if (stopRequested) return null
@@ -243,7 +243,7 @@ class CoreVpnService : VpnService(), ServiceControl {
             configureNetworkSettings(builder, ipv6)
 
             // Configure app-specific settings (session name and per-app proxy)
-            configurePerAppProxy(builder)
+            if (!configurePerAppProxy(builder)) return false
 
             // Close the old interface since the parameters have been changed
             try {
@@ -293,7 +293,7 @@ class CoreVpnService : VpnService(), ServiceControl {
     private fun establishWithoutIpv6(): ParcelFileDescriptor {
         val builder = Builder()
         configureNetworkSettings(builder, ipv6 = false)
-        configurePerAppProxy(builder)
+        check(configurePerAppProxy(builder)) { lastStartError ?: "VPN interface could not be configured" }
         configurePlatformFeatures(builder)
         return builder.establish()!!
     }
@@ -363,46 +363,48 @@ class CoreVpnService : VpnService(), ServiceControl {
     /**
      * Configures per-app proxy rules for the VPN builder.
      *
-     * - If per-app proxy is not enabled, disallow the VPN service's own package.
-     * - If no apps are selected, disallow the VPN service's own package.
-     * - If bypass mode is enabled, disallow all selected apps (including self).
-     * - If proxy mode is enabled, only allow the selected apps (excluding self).
-     *
      * @param builder The VPN Builder to configure.
+     * @return False when proxy mode leaves no installed app to route: the builder cannot
+     *   express an empty allow-list (it would route every app), so the start fails closed.
      */
-    private fun configurePerAppProxy(builder: Builder) {
-        val selfPackageName = BuildConfig.APPLICATION_ID
-
-        // If per-app proxy is not enabled, disallow the VPN service's own package and return
-        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_PER_APP_PROXY) == false) {
-            builder.addDisallowedApplication(selfPackageName)
-            return
-        }
-
-        // If no apps are selected, disallow the VPN service's own package and return
-        val apps = MmkvManager.decodeSettingsStringSet(AppConfig.PREF_PER_APP_PROXY_SET)
-        if (apps.isNullOrEmpty()) {
-            builder.addDisallowedApplication(selfPackageName)
-            return
-        }
-
-        val bypassApps = MmkvManager.decodeSettingsBool(AppConfig.PREF_BYPASS_APPS)
-        // Handle the VPN service's own package according to the mode
-        if (bypassApps) apps.add(selfPackageName) else apps.remove(selfPackageName)
-
-        apps.forEach {
-            try {
-                if (bypassApps) {
-                    // In bypass mode, disallow the selected apps
-                    builder.addDisallowedApplication(it)
-                } else {
-                    // In proxy mode, only allow the selected apps
-                    builder.addAllowedApplication(it)
+    private fun configurePerAppProxy(builder: Builder): Boolean {
+        val rule = perAppProxyRule(
+            perAppEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_PER_APP_PROXY),
+            selected = MmkvManager.decodeSettingsStringSet(AppConfig.PREF_PER_APP_PROXY_SET).orEmpty(),
+            bypassApps = MmkvManager.decodeSettingsBool(AppConfig.PREF_BYPASS_APPS),
+            selfPackageName = BuildConfig.APPLICATION_ID,
+        )
+        when (rule) {
+            is PerAppProxyRule.Disallowed -> rule.packages.forEach { packageName ->
+                try {
+                    builder.addDisallowedApplication(packageName)
+                } catch (e: PackageManager.NameNotFoundException) {
+                    LogUtil.e(AppConfig.TAG, "StartCore-VPN: Failed to configure app", e)
                 }
-            } catch (e: PackageManager.NameNotFoundException) {
-                LogUtil.e(AppConfig.TAG, "StartCore-VPN: Failed to configure app", e)
+            }
+
+            is PerAppProxyRule.Allowed -> {
+                var allowed = 0
+                rule.packages.forEach { packageName ->
+                    try {
+                        builder.addAllowedApplication(packageName)
+                        allowed++
+                    } catch (e: PackageManager.NameNotFoundException) {
+                        LogUtil.e(AppConfig.TAG, "StartCore-VPN: Failed to configure app", e)
+                    }
+                }
+                if (allowed == 0) {
+                    lastStartError = "No selected app is installed for per-app proxy"
+                    return false
+                }
+            }
+
+            PerAppProxyRule.NothingToProxy -> {
+                lastStartError = "No selected app can be proxied"
+                return false
             }
         }
+        return true
     }
 
     /**
@@ -567,4 +569,42 @@ internal fun addVpnDnsServers(
     }
     add(AppConfig.DNS_VPN)
     return listOf(AppConfig.DNS_VPN)
+}
+
+/** The per-app rule the VPN builder can hold: one allow-list, one deny-list, or nothing proxyable. */
+internal sealed interface PerAppProxyRule {
+    /** Only these packages use the VPN. */
+    data class Allowed(val packages: List<String>) : PerAppProxyRule
+
+    /** Every app except these packages uses the VPN. */
+    data class Disallowed(val packages: List<String>) : PerAppProxyRule
+
+    /** Proxy mode was asked for apps that cannot be routed through the VPN. */
+    data object NothingToProxy : PerAppProxyRule
+}
+
+/**
+ * The VPN builder accepts allowed applications or disallowed ones, never both, and an
+ * allow-list that was never added routes every app. Proxy mode therefore excludes the
+ * VPN's own package (its traffic is the tunnel itself), and reports [PerAppProxyRule.NothingToProxy]
+ * when no app is left instead of silently turning into a full-device VPN.
+ */
+internal fun perAppProxyRule(
+    perAppEnabled: Boolean,
+    selected: Set<String>,
+    bypassApps: Boolean,
+    selfPackageName: String,
+): PerAppProxyRule {
+    val withoutSelf = selected.filter { it != selfPackageName }
+    if (!perAppEnabled || selected.isEmpty()) {
+        return PerAppProxyRule.Disallowed(listOf(selfPackageName))
+    }
+    if (bypassApps) {
+        return PerAppProxyRule.Disallowed(listOf(selfPackageName) + withoutSelf)
+    }
+    return if (withoutSelf.isEmpty()) {
+        PerAppProxyRule.NothingToProxy
+    } else {
+        PerAppProxyRule.Allowed(withoutSelf)
+    }
 }

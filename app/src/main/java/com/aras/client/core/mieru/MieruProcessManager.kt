@@ -4,6 +4,7 @@ import android.content.Context
 import com.aras.client.AppConfig
 import com.aras.client.dto.entities.ProfileItem
 import com.aras.client.util.LogUtil
+import com.aras.client.util.ProcessCompat
 import com.aras.client.util.Utils
 import java.io.File
 import java.io.IOException
@@ -183,7 +184,8 @@ object MieruProcessManager {
         val deadline = System.currentTimeMillis() + READY_WAIT_MS
         while (System.currentTimeMillis() < deadline) {
             if (probe(port)) return true
-            if (process?.isAlive == false) return false
+            val started = process ?: return false
+            if (!ProcessCompat.isAlive(started)) return false
             try {
                 Thread.sleep(READY_POLL_MS)
             } catch (e: InterruptedException) {
@@ -223,7 +225,7 @@ object MieruProcessManager {
                     if (pid == mine) return@forEach
                     val environ = runCatching { File(dir, "environ").readBytes() }.getOrNull()
                         ?: return@forEach
-                    if (!environ.toString(Charsets.ISO_8859_1).contains("$OWNER_ENV=$mine")) {
+                    if (!ProcessCompat.hasEnvironmentEntry(environ, "$OWNER_ENV=$mine")) {
                         return@forEach
                     }
                     LogUtil.w(AppConfig.TAG, "Mieru: reaping a client left behind in pid $pid")
@@ -238,8 +240,8 @@ object MieruProcessManager {
     fun stop() {
         process?.let { started ->
             runCatching { started.destroy() }
-            if (!started.waitFor(2, TimeUnit.SECONDS)) {
-                runCatching { started.destroyForcibly() }
+            if (!ProcessCompat.waitFor(started, 2, TimeUnit.SECONDS)) {
+                runCatching { ProcessCompat.destroyForcibly(started) }
             }
         }
         process = null

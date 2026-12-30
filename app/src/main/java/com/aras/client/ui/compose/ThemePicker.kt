@@ -39,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -49,8 +50,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -70,8 +71,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aras.client.R
 import java.util.Locale
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 private const val PHONE_SHAPE = 1080f / 2400f
 
@@ -94,7 +93,7 @@ fun ThemePicker(
     onTwoColumnChange: (Boolean) -> Unit,
 ) {
     val palette = LocalGlassPalette.current
-    val heroShape = remember { SquircleShape(28.dp) }
+    val heroShape = remember { RoundedCornerShape(28.dp) }
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -160,6 +159,7 @@ fun ThemePicker(
                         resolved = previewResolved,
                         twoColumn = two,
                         compact = false,
+                        tint = if (appearance == ThemeAppearance.CUSTOM) state.customBackground else Color.Unspecified,
                         modifier = Modifier
                             .height(260.dp)
                             .width(260.dp * PHONE_SHAPE)
@@ -292,28 +292,25 @@ private fun PickerSurface(
     modifier: Modifier = Modifier,
 ): Modifier {
     val palette = LocalGlassPalette.current
-    return if (palette.isLiquid) {
-        modifier.liquidGlass(
-            palette = palette,
-            material = GlassMaterial.Clear,
-            shape = shape,
-            selected = selected,
-            selection = selection,
-            elevation = 1.dp + 2.dp * selection,
+    // Segmented pills stay flat: a tinted fill and a hairline ring, with the
+    // accent reserved for the selected option. No nested elevation layers.
+    return modifier
+        .clip(shape)
+        .background(
+            when {
+                selected && palette.isLiquid ->
+                    palette.accent.copy(alpha = if (palette.isDark) 0.20f else 0.11f)
+                selected -> palette.chipFill
+                palette.isDark -> Color(0x0FFFFFFF)
+                else -> Color(0x0A000000)
+            },
+            shape
         )
-    } else {
-        modifier
-            .clip(shape)
-            .background(
-                if (selected) palette.chipFill
-                else if (palette.isDark) Color(0x0FFFFFFF) else Color(0x0A000000)
-            )
-            .border(
-                width = if (selected) 1.2.dp else 0.7.dp,
-                color = if (selected) palette.accent.copy(alpha = 0.6f) else palette.hairline,
-                shape = shape
-            )
-    }
+        .border(
+            width = if (selected) 1.2.dp else 0.7.dp,
+            color = if (selected) palette.accent.copy(alpha = 0.62f) else palette.hairline,
+            shape = shape
+        )
 }
 
 @Composable
@@ -324,7 +321,7 @@ private fun ModeOption(
     onClick: () -> Unit,
 ) {
     val palette = LocalGlassPalette.current
-    val shape = remember { SquircleShape(18.dp) }
+    val shape = remember { RoundedCornerShape(18.dp) }
     val interactionSource = remember { MutableInteractionSource() }
     val selection by animateFloatAsState(
         targetValue = if (selected) 1f else 0f,
@@ -362,7 +359,7 @@ private fun PickerChip(
     onClick: () -> Unit,
 ) {
     val palette = LocalGlassPalette.current
-    val shape = remember { SquircleShape(14.dp) }
+    val shape = remember { RoundedCornerShape(14.dp) }
     val interactionSource = remember { MutableInteractionSource() }
     val selection by animateFloatAsState(
         targetValue = if (selected) 1f else 0f,
@@ -398,7 +395,7 @@ private fun ThemeTile(
 ) {
     val palette = LocalGlassPalette.current
     val liquid = palette.isLiquid
-    val shape = remember { SquircleShape(20.dp) }
+    val shape = remember { RoundedCornerShape(20.dp) }
     val sel by animateFloatAsState(
         targetValue = if (selected) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.74f, stiffness = 420f),
@@ -413,13 +410,11 @@ private fun ThemeTile(
             .pressScale(interactionSource, 0.97f)
             .then(
                 if (liquid) {
-                    Modifier.liquidGlass(
+                    Modifier.matteSurface(
                         palette = palette,
-                        material = GlassMaterial.Regular,
                         shape = shape,
                         selected = selected,
-                        selection = sel,
-                        elevation = 2.dp + 4.dp * sel,
+                        elevation = 3.dp + 4.dp * sel,
                     )
                 } else {
                     Modifier
@@ -456,6 +451,7 @@ private fun ThemeTile(
                     resolved = tileResolved,
                     twoColumn = twoColumn,
                     compact = true,
+                    tint = if (appearance == ThemeAppearance.CUSTOM) state.customBackground else Color.Unspecified,
                     modifier = Modifier
                         .height(108.dp)
                         .width(108.dp * PHONE_SHAPE)
@@ -504,6 +500,7 @@ private fun ThemeLivePreview(
     twoColumn: Boolean,
     compact: Boolean,
     modifier: Modifier = Modifier,
+    tint: Color = Color.Unspecified,
 ) {
     val scheme = resolved.colorScheme
     val palette = resolved.glassPalette
@@ -514,24 +511,39 @@ private fun ThemeLivePreview(
     val selectedFill = if (liquid) palette.selectedTop else scheme.primary.copy(alpha = 0.2f)
     val chipFill = if (liquid) palette.chipFill else scheme.primary.copy(alpha = 0.16f)
     val corner = if (compact) 12.dp else 22.dp
-    val cardShape = remember(compact) { SquircleShape(if (compact) 9.dp else 16.dp) }
+    val cardShape = remember(compact) { RoundedCornerShape(if (compact) 8.dp else 12.dp) }
     val pad = if (compact) 5.dp else 9.dp
     val gap = if (compact) 3.dp else 6.dp
 
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(corner))
-            .background(scheme.background)
-            .then(
-                if (liquid) Modifier.border(0.8.dp, Color.Black.copy(alpha = 0.22f), RoundedCornerShape(corner))
-                else Modifier.border(1.dp, palette.hairline, RoundedCornerShape(corner))
+    val previewShape = RoundedCornerShape(corner)
+    // Glass previews show the same wallpaper (and custom background tint) the
+    // real screen will paint, so a custom colour never previews as a flat fill.
+    val backdrop = LiquidBackdropSpec(
+        dark = palette.isDark,
+        tint = if (liquid) tint else Color.Unspecified,
+    )
+    CompositionLocalProvider(LocalLiquidBackdrop provides backdrop) {
+        Box(modifier = modifier.clip(previewShape)) {
+            if (liquid) {
+                LiquidWallpaper(Modifier.matchParentSize())
+            } else {
+                Box(Modifier.matchParentSize().background(scheme.background))
+            }
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .border(
+                        width = if (liquid) 0.8.dp else 1.dp,
+                        color = if (liquid) Color.Black.copy(alpha = 0.22f) else palette.hairline,
+                        shape = previewShape,
+                    )
             )
-            .padding(pad)
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(gap)
-        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(pad),
+                verticalArrangement = Arrangement.spacedBy(gap)
+            ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -580,7 +592,7 @@ private fun ThemeLivePreview(
                         .weight(1f)
                         .height(if (compact) 9.dp else 16.dp)
                         .then(
-                            if (liquid) Modifier.liquidGlass(palette, GlassMaterial.Clear, SquircleShape(5.dp), selected = true, elevation = 1.dp)
+                            if (liquid) Modifier.liquidGlass(palette, GlassMaterial.Clear, RoundedCornerShape(5.dp), selected = true, elevation = 1.dp)
                             else Modifier.clip(RoundedCornerShape(5.dp)).background(accent)
                         )
                 )
@@ -589,7 +601,7 @@ private fun ThemeLivePreview(
                         .weight(1f)
                         .height(if (compact) 9.dp else 16.dp)
                         .then(
-                            if (liquid) Modifier.liquidGlass(palette, GlassMaterial.Soft, SquircleShape(5.dp), elevation = 1.dp)
+                            if (liquid) Modifier.liquidGlass(palette, GlassMaterial.Soft, RoundedCornerShape(5.dp), elevation = 1.dp)
                             else Modifier.clip(RoundedCornerShape(5.dp)).background(scheme.surfaceVariant)
                         )
                 )
@@ -607,12 +619,11 @@ private fun ThemeLivePreview(
                             .fillMaxWidth()
                             .then(
                                 if (liquid) {
-                                    Modifier.liquidGlass(
+                                    Modifier.matteSurface(
                                         palette = palette,
-                                        material = GlassMaterial.Regular,
                                         shape = cardShape,
                                         selected = selectedCard,
-                                        elevation = if (compact) 1.dp else 2.dp,
+                                        elevation = if (compact) 2.dp else 3.dp,
                                     )
                                 } else {
                                     Modifier
@@ -663,7 +674,7 @@ private fun ThemeLivePreview(
                     .fillMaxWidth()
                     .height(if (compact) 14.dp else 24.dp)
                     .then(
-                        if (liquid) Modifier.liquidGlass(palette, GlassMaterial.Dark, SquircleShape(if (compact) 7.dp else 12.dp), elevation = 2.dp)
+                        if (liquid) Modifier.liquidGlass(palette, GlassMaterial.Dark, RoundedCornerShape(if (compact) 7.dp else 12.dp), elevation = 2.dp)
                         else Modifier.clip(RoundedCornerShape(if (compact) 7.dp else 12.dp)).background(scheme.surface)
                     )
                     .padding(horizontal = if (compact) 4.dp else 7.dp),
@@ -689,6 +700,7 @@ private fun ThemeLivePreview(
                     )
                 }
             }
+            }
         }
     }
 }
@@ -702,7 +714,7 @@ private fun CustomColorEditor(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalGlassPalette.current
-    val shape = remember { SquircleShape(22.dp) }
+    val shape = remember { RoundedCornerShape(22.dp) }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -890,8 +902,13 @@ private fun HexColorField(
     val palette = LocalGlassPalette.current
     var text by remember { mutableStateOf(formatHex(color)) }
     var invalid by remember { mutableStateOf(false) }
+    // True while the user is part-way through typing a hex value (fewer than six
+    // digits). Rewriting the field mid-edit would turn the rest of the keystrokes
+    // into a different colour, because a three-digit prefix is already valid shorthand.
+    var editing by remember { mutableStateOf(false) }
 
-    LaunchedEffect(color) {
+    LaunchedEffect(color, editing) {
+        if (editing) return@LaunchedEffect
         val parsed = parseHexColor(text)
         if (parsed == null || parsed.toArgb() != color.toArgb()) {
             text = formatHex(color)
@@ -919,6 +936,7 @@ private fun HexColorField(
                 value = text,
                 onValueChange = { next ->
                     text = next
+                    editing = next.trim().removePrefix("#").length < 6
                     val parsed = parseHexColor(next)
                     if (parsed != null) {
                         invalid = false
@@ -936,7 +954,15 @@ private fun HexColorField(
                 ),
                 cursorBrush = SolidColor(palette.accent),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged {
+                        if (!it.isFocused && editing) {
+                            editing = false
+                            invalid = false
+                            text = formatHex(color)
+                        }
+                    }
             )
             if (text.isEmpty()) {
                 Text(
